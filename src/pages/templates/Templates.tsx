@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { PageHead } from "../../components/shell/PageHead";
-import { useAuthStore } from "../../stores/auth.store";
+// import { useAuthStore } from "../../stores/auth.store";
 import {
   listTemplates,
   createTemplate as createTemplateApi,

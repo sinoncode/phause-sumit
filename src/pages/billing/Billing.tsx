@@ -142,7 +142,14 @@ function normalizeCurrentSubscription(
   };
 }
 
-const PRICING_URL = 'https://phause.webandappdevelopmenttech.com/subscription#pricing';
+const CHECKOUT_URL = 'https://phause.webandappdevelopmenttech.com/subscription/checkout';
+
+function getPlanCheckoutUrl(planId: string) {
+  const url = new URL(CHECKOUT_URL);
+  url.searchParams.set('plan', planId);
+  url.searchParams.set('cycle', 'monthly');
+  return url.toString();
+}
 
 const IC_PLUS = <svg className="ax-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>;
 const IC_CLOSE = <svg className="ax-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><path d="m6 6 12 12M18 6 6 18" /></svg>;
@@ -441,7 +448,7 @@ function PlanCard({ plan, isCurrent, onEdit, onDelete, canEdit, deleting }: {
           ].map(([label, value]) => <div key={String(label)} style={{ padding: '9px 10px', borderRadius: 9, background: 'var(--ax-surface-subtle)' }}><div style={{ color: 'var(--ax-text-muted)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '.04em' }}>{label}</div><div style={{ marginTop: 3, fontWeight: 700, color: 'var(--ax-text-strong)', fontVariantNumeric: 'tabular-nums' }}>{value === null ? 'Unlimited' : Number(value).toLocaleString()}</div></div>)}
         </div>
         {entries.length > 0 && <div><p style={{ margin: '0 0 9px', color: 'var(--ax-text-muted)', fontSize: 'var(--ax-text-xs)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.06em' }}>Included features</p><ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>{entries.map(([key, value]) => <li key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, fontSize: 'var(--ax-text-sm)' }}><span style={{ color: 'var(--ax-text)' }}>{featureLabel(key)}</span><FeatureValueView value={value} /></li>)}</ul></div>}
-        <a href={PRICING_URL} className={`ax-btn ax-btn--block${isCurrent ? ' ax-btn--secondary' : ' ax-btn--primary'}`} style={{ marginTop: 'auto', textDecoration: 'none', justifyContent: 'center' }}>{IC_STRIPE}<span className="ax-btn__label">{isCurrent ? 'View subscription' : 'Subscribe'}</span></a>
+        <a href={getPlanCheckoutUrl(plan.id)} className={`ax-btn ax-btn--block${isCurrent ? ' ax-btn--secondary' : ' ax-btn--primary'}`} style={{ marginTop: 'auto', textDecoration: 'none', justifyContent: 'center' }}>{IC_STRIPE}<span className="ax-btn__label">{isCurrent ? 'View subscription' : 'Subscribe'}</span></a>
       </div>
     </article>
   );
@@ -768,7 +775,7 @@ export function Billing() {
     {loading ? <div className="ax-skeleton" style={{ width: '100%', height: 120, borderRadius: 'var(--ax-radius-xl)', marginBottom: 'var(--ax-space-6)' }} /> : sub ? <div style={{ marginBottom: 'var(--ax-space-6)' }}><SubscriptionCard sub={sub} onCancel={handleCancel} cancelling={cancelling} /></div> : null}
     <div style={{ marginBottom: 'var(--ax-space-4)' }}>
       <h2 style={{ margin: 0, fontSize: 'var(--ax-text-xl)', fontWeight: 'var(--ax-weight-semibold)', color: 'var(--ax-text-strong)' }}>Available Plans</h2>
-      <p style={{ margin: '4px 0 0', fontSize: 'var(--ax-text-sm)', color: 'var(--ax-text-muted)' }}>Compare plan limits and features. Subscribe opens the Phause pricing page.</p>
+      <p style={{ margin: '4px 0 0', fontSize: 'var(--ax-text-sm)', color: 'var(--ax-text-muted)' }}>Compare plan limits and features. Subscribe opens checkout for the selected plan.</p>
       {canEditPlans && <p style={{ margin: '6px 0 0', fontSize: 'var(--ax-text-xs)', color: 'var(--ax-viz-emerald)' }}>Super Admin access: plan editing is enabled.</p>}
     </div>
     {loading ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 'var(--ax-space-5)' }}>{Array.from({ length: 3 }).map((_, i) => <div key={i} className="ax-skeleton" style={{ height: 390, borderRadius: 'var(--ax-radius-xl)' }} />)}</div>
