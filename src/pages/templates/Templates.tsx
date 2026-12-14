@@ -1961,6 +1961,17 @@ export function Templates({
           background: var(--ax-accent-wash);
           color: var(--ax-accent);
         }
+          .tpl-chip--global {
+          border-color: var(--ax-accent);
+          background: var(--ax-accent-wash);
+          color: var(--ax-accent);
+        }
+
+        .tpl-chip--custom {
+          border-color: #ffcc00;
+          background: #ffcc0074;
+          color: #745d00;
+        }
         .tpl-card__actions {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2209,7 +2220,7 @@ export function Templates({
           font-size: var(--ax-text-2xs);
           font-weight: var(--ax-weight-bold);
         }
-        .tpl-choice__foot {
+        .tpl-choice__foot {tpl-chip--global
           padding: var(--ax-space-3) var(--ax-space-6);
           border-block-start: 1px solid var(--ax-border);
           color: var(--ax-text-muted);
@@ -2314,8 +2325,8 @@ export function Templates({
                 >
                   {(template.isGlobal || template.isCustom) && (
                     <div className="tpl-card__flags" aria-label="Template type">
-                      {template.isGlobal && <span className="tpl-chip">Global</span>}
-                      {template.isCustom && <span className="tpl-chip">Custom</span>}
+                      {template.isGlobal && <span className="tpl-chip tpl-chip--global">Global</span>}
+                      {template.isCustom && <span className="tpl-chip tpl-chip--custom">Custom</span>}
                     </div>
                   )}
                   <div className="tpl-card__preview">
