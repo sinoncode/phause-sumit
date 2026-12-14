@@ -50,6 +50,8 @@ interface AuthMeResponse {
       features?: {
         premiumTemplates?: boolean;
         custom_templates?: boolean;
+        isCustom?: boolean;
+        is_custom?: boolean;
       };
     };
   } | null;
@@ -65,8 +67,10 @@ function findCustomTemplatesFlag(value: unknown, depth = 0): boolean | null {
     return null;
   }
   const record = value as Record<string, unknown>;
-  if (typeof record.custom_templates === "boolean") {
-    return record.custom_templates;
+  const customTemplates =
+    record.custom_templates ?? record.is_custom ?? record.isCustom;
+  if (typeof customTemplates === "boolean") {
+    return customTemplates;
   }
   for (const nested of Object.values(record)) {
     const result = findCustomTemplatesFlag(nested, depth + 1);
@@ -1680,7 +1684,7 @@ export function Templates({
           const customTemplates = findCustomTemplatesFlag(me);
           if (customTemplates === null) {
             console.error(
-              "The /api/auth/me response did not contain a boolean custom_templates flag:",
+              "The /api/auth/me response did not contain a boolean custom-template feature flag:",
               me,
             );
           }
