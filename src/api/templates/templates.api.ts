@@ -18,7 +18,12 @@ function booleanValue(value: unknown): boolean {
   return value === true || value === 1 || value === 'true' || value === '1';
 }
 
-function adapt(raw: Record<string, unknown>): PhishingTemplate {
+function adapt(
+  raw: Record<string, unknown>,
+  fallback?: Pick<TemplateInput, 'isGlobal' | 'isCustom'>,
+): PhishingTemplate {
+  const isGlobal = raw.isGlobal ?? raw.is_global;
+  const isCustom = raw.isCustom ?? raw.is_custom;
   return {
     id:                 String(raw.id ?? ''),
     name:               String(raw.name ?? ''),
@@ -31,7 +36,8 @@ function adapt(raw: Record<string, unknown>): PhishingTemplate {
     disclaimerEnabled:  Boolean(raw.disclaimerEnabled ?? raw.disclaimer_enabled ?? false),
     isPremium:          booleanValue(raw.isPremium ?? raw.is_premium),
     requiresUpgrade:    booleanValue(raw.requiresUpgrade ?? raw.requires_upgrade),
-    isGlobal:           booleanValue(raw.isGlobal ?? raw.is_global),
+    isGlobal:           isGlobal == null ? fallback?.isGlobal ?? false : booleanValue(isGlobal),
+    isCustom:           isCustom == null ? fallback?.isCustom ?? false : booleanValue(isCustom),
   };
 }
 
@@ -45,14 +51,14 @@ export async function listTemplates(): Promise<PhishingTemplate[]> {
 
 export async function createTemplate(values: TemplateInput): Promise<PhishingTemplate> {
   const raw = await apiClient.post<Record<string, unknown>>('/api/templates', getAppToken, values);
-  return adapt(raw);
+  return adapt(raw, values);
 }
 
 export async function updateTemplate(id: string, values: TemplateInput): Promise<PhishingTemplate> {
   const raw = await apiClient.patch<Record<string, unknown>>(
     `/api/templates/${encodeURIComponent(id)}`, getAppToken, values,
   );
-  return adapt(raw);
+  return adapt(raw, values);
 }
 
 export async function deleteTemplate(id: string): Promise<void> {

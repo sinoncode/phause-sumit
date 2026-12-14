@@ -40,6 +40,8 @@ export interface PhishingTemplate {
   isPremium: boolean;
   requiresUpgrade: boolean;
   isGlobal: boolean;
+  isCustom?: boolean;
+  isLocked?: boolean;
 }
 
 interface AuthMeResponse {
@@ -47,9 +49,30 @@ interface AuthMeResponse {
     plan?: {
       features?: {
         premiumTemplates?: boolean;
+        custom_templates?: boolean;
       };
     };
   } | null;
+}
+
+function findCustomTemplatesFlag(value: unknown, depth = 0): boolean | null {
+  if (!value || typeof value !== "object" || depth > 8) return null;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const result = findCustomTemplatesFlag(item, depth + 1);
+      if (result !== null) return result;
+    }
+    return null;
+  }
+  const record = value as Record<string, unknown>;
+  if (typeof record.custom_templates === "boolean") {
+    return record.custom_templates;
+  }
+  for (const nested of Object.values(record)) {
+    const result = findCustomTemplatesFlag(nested, depth + 1);
+    if (result !== null) return result;
+  }
+  return null;
 }
 
 const UPGRADE_URL = "/billing";
@@ -192,6 +215,11 @@ function TemplateForm({
   onSubmit: (values: TemplateFormValues) => void;
 }) {
   const isSuperAdmin = useAuthStore((state) => state.userRole === "admin");
+  const isCustomCopy =
+    mode === "edit" &&
+    !isSuperAdmin &&
+    initial?.isGlobal === true &&
+    !initial.isCustom;
   const [form, setForm] = useState<TemplateFormValues>(
     initial ?? {
       name: "",
@@ -203,7 +231,9 @@ function TemplateForm({
       difficulty: "medium",
       disclaimerEnabled: false,
       isPremium: false,
+      requiresUpgrade: false,
       isGlobal: canManageGlobal,
+      isCustom: !canManageGlobal,
     },
   );
   const set = <K extends keyof TemplateFormValues>(
@@ -247,10 +277,14 @@ function TemplateForm({
             <h2 className="ax-card__title" id="template-form-title">
               {mode === "create"
                 ? "Create phishing template"
-                : "Edit phishing template"}
+                : isCustomCopy
+                  ? "Create custom copy"
+                  : "Edit phishing template"}
             </h2>
             <p className="ax-card__subtitle">
-              Define the message and simulation metadata.
+              {isCustomCopy
+                ? "Save your edits as a custom template in your organisation."
+                : "Define the message and simulation metadata."}
             </p>
           </div>
           <button
@@ -481,7 +515,11 @@ function TemplateForm({
               Cancel
             </button>
             <button type="submit" className="ax-btn ax-btn--primary">
-              {mode === "create" ? "Create template" : "Save changes"}
+              {mode === "create"
+                ? "Create template"
+                : isCustomCopy
+                  ? "Create custom copy"
+                  : "Save changes"}
             </button>
           </div>
         </form>
@@ -1306,6 +1344,7 @@ function TemplatePreview({
 
             <span className="mail-preview-badge">🌐 Website link</span>
             {template.isGlobal && <span className="mail-preview-badge">🌍 Global</span>}
+            {template.isCustom && <span className="mail-preview-badge">Custom</span>}
 
             <button
               className="mail-preview-close"
@@ -1610,10 +1649,14 @@ export function Templates({
   const location = useLocation();
   const { themeResolved } = useCustomizer();
   const userRole = useAuthStore((state) => state.userRole);
+  const permissions = useAuthStore((state) => state.permissions);
   const canManageGlobal = userRole === "admin";
   const templateView = location.pathname.endsWith("/custom") ? "custom" : "all";
   const [templates, setTemplates] = useState<PhishingTemplate[]>([]);
   const [hasPremiumTemplates, setHasPremiumTemplates] = useState<boolean | null>(
+    null,
+  );
+  const [hasCustomTemplates, setHasCustomTemplates] = useState<boolean | null>(
     null,
   );
   const [loadError, setLoadError] = useToastFeedback('', 'error');
@@ -1634,12 +1677,21 @@ export function Templates({
           setHasPremiumTemplates(
             me?.subscription?.plan?.features?.premiumTemplates === true,
           );
+          const customTemplates = findCustomTemplatesFlag(me);
+          if (customTemplates === null) {
+            console.error(
+              "The /api/auth/me response did not contain a boolean custom_templates flag:",
+              me,
+            );
+          }
+          setHasCustomTemplates(customTemplates === true);
         }
       } catch (error) {
         console.error("Unable to fetch subscription details:", error);
 
         if (isMounted) {
           setHasPremiumTemplates(false);
+          setHasCustomTemplates(false);
         }
       }
     };
@@ -1696,6 +1748,20 @@ export function Templates({
   const updateTemplate = async (values: TemplateFormValues) => {
     if (modal && typeof modal === "object" && "edit" in modal) {
       try {
+        if (
+          userRole !== "admin" &&
+          modal.edit.isGlobal &&
+          !modal.edit.isCustom
+        ) {
+          const created = await createTemplateApi({
+            ...values,
+            isGlobal: false,
+            isCustom: true,
+          });
+          setTemplates((current) => [created, ...current]);
+          setModal(null);
+          return;
+        }
         const updated = await updateTemplateApi(modal.edit.id, values);
         setTemplates((current) => current.map((t) => t.id === modal.edit.id ? updated : t));
       } catch (error) {
@@ -1722,6 +1788,10 @@ export function Templates({
   const visibleTemplateRows = templateRows.filter(({ saved }) =>
     templateView === "custom" ? saved : true,
   );
+  const canEditTemplates =
+    canManageGlobal ||
+    ((userRole === "org_user" || permissions.includes("org_admin")) &&
+      hasCustomTemplates === true);
   const theme = themeResolved === "dark" ? "dark" : "light";
 
   return (
@@ -1782,6 +1852,7 @@ export function Templates({
           gap: var(--ax-space-4);
         }
         .tpl-card {
+          position: relative;
           min-width: 0;
           overflow: hidden;
           border: 1px solid var(--ax-border);
@@ -1802,6 +1873,15 @@ export function Templates({
           overflow: hidden;
           border-block-end: 1px solid var(--ax-border);
           background: var(--ax-surface-subtle);
+        }
+        .tpl-card__flags {
+          position: absolute;
+          top: 0;
+          left: 0;
+          z-index: 1;
+          display: flex;
+          gap: var(--ax-space-2);
+          padding: var(--ax-space-2);
         }
         .tpl-card__preview iframe {
           display: block;
@@ -2228,6 +2308,12 @@ export function Templates({
                   aria-current={selectedTemplateId === template.id ? "true" : undefined}
                   style={selectedTemplateId === template.id ? { borderColor: "var(--ax-accent)", boxShadow: "var(--ax-shadow-md)" } : undefined}
                 >
+                  {(template.isGlobal || template.isCustom) && (
+                    <div className="tpl-card__flags" aria-label="Template type">
+                      {template.isGlobal && <span className="tpl-chip">Global</span>}
+                      {template.isCustom && <span className="tpl-chip">Custom</span>}
+                    </div>
+                  )}
                   <div className="tpl-card__preview">
                     {template.htmlBody.trim() ? (
                       <iframe
@@ -2250,7 +2336,6 @@ export function Templates({
                       <span className={`tpl-chip tpl-chip--${template.difficulty}`}>{template.difficulty[0].toUpperCase() + template.difficulty.slice(1)}</span>
                       <span className="tpl-chip">{labelFor(CATEGORIES, template.category)}</span>
                       <span className="tpl-chip">{labelFor(LURE_TYPES, template.lureType)}</span>
-                      {template.isGlobal && <span className="tpl-chip">Shared</span>}
                       {template.isPremium && <span className="tpl-chip tpl-chip--premium">Premium</span>}
                       {template.isLocked && <span className="tpl-chip tpl-chip--locked">Locked</span>}
                       {selectedTemplateId === template.id && <span className="tpl-chip">Selected for campaign</span>}
@@ -2259,7 +2344,7 @@ export function Templates({
                       <button type="button" className="ax-btn ax-btn--secondary ax-btn--sm" onClick={() => setModal({ preview: template })}>
                         {ICON_EYE}<span>Preview</span>
                       </button>
-                      {saved ? (
+                      {canEditTemplates ? (
                         <button type="button" className="ax-btn ax-btn--secondary ax-btn--sm" onClick={() => setModal({ edit: template })}>
                           {ICON_EDIT}<span>Edit</span>
                         </button>
@@ -2332,7 +2417,7 @@ export function Templates({
                       <td className="ax-table__td">
                         <div className="ax-cluster" style={{ gap: "var(--ax-space-1)", flexWrap: "nowrap" }}>
                           <button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label={`Preview ${template.name}`} onClick={() => setModal({ preview: template })}>{ICON_EYE}</button>
-                          {saved && <button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label={`Edit ${template.name}`} onClick={() => setModal({ edit: template })}>{ICON_EDIT}</button>}
+                          {canEditTemplates && <button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label={`Edit ${template.name}`} onClick={() => setModal({ edit: template })}>{ICON_EDIT}</button>}
                           {saved && <button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label={`Delete ${template.name}`} onClick={() => deleteTemplate(template)}>{ICON_DELETE}</button>}
                           <button type="button" className="ax-btn ax-btn--ghost ax-btn--sm" onClick={() => setModal({ detail: template })}>Details</button>
                           {template.isPremium && hasPremiumTemplates === false ? (
