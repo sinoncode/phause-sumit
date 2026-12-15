@@ -119,6 +119,10 @@ const TrackingEvents = lazy(() => import('./pages/campaigns/TrackingEvents'));
 const TrackingEventsIndex = lazy(() => import('./pages/campaigns/TrackingEventsIndex'));
 const Reports = lazy(() => import('./pages/reports/Reports'));
 const Training = lazy(() => import('./pages/training/Training'));
+const TrainingCreate = lazy(
+  () => import('./pages/training/TrainingCreate')
+);
+
 const Billing  = lazy(() => import('./pages/billing/Billing'));
 const UserProfile = lazy(() => import('./pages/profile/UserProfile'));
 const SmtpConfiguration = lazy(() => import('./pages/organisations/SmtpConfiguration'));
@@ -647,6 +651,10 @@ export function App() {
             <Route path="tracking-events" element={guardedWrap(TrackingEventsIndex, MENU_PERMISSIONS.campaigns)} />
             <Route path="reports" element={guardedWrap(Reports, MENU_PERMISSIONS.reports)} />
             <Route path="training" element={guardedWrap(Training, MENU_PERMISSIONS.training)} />
+            <Route
+  path="training/new"
+  element={guardedWrap(TrainingCreate, MENU_PERMISSIONS.training)}
+/>
             <Route path="billing" element={guardedWrap(Billing, MENU_PERMISSIONS.billing)} />
             <Route path="billing/checkout" element={guardedWrap(BillingCheckout, 'subscription:manage')} />
             <Route

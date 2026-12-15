@@ -8,6 +8,7 @@
  */
 import { useEffect, useState } from 'react';
 import { PageHead } from '../../components/shell/PageHead';
+import { useNavigate } from 'react-router-dom';
 import {
   createTrainingModule,
   listTrainingModules,
@@ -275,6 +276,7 @@ export function Training() {
   const [loadError, setLoadError] = useToastFeedback('', 'error');
   const handleApiError = useApiErrorHandler();
 
+const navigate = useNavigate();
   // load on mount
   useEffect(() => {
     listTrainingModules().then(setModules).catch((err: unknown) => {
@@ -332,9 +334,18 @@ export function Training() {
         actions={
           <>
             {tab === 'modules' && (
-              <button type="button" className="ax-btn ax-btn--primary" onClick={() => setModal('create-module')}>
-                {IC_PLUS}<span className="ax-btn__label">New Module</span>
-              </button>
+              // <button type="button" className="ax-btn ax-btn--primary" onClick={() => setModal('create-module')}>
+              //   {IC_PLUS}<span className="ax-btn__label">New Module</span>
+              // </button>
+
+              <button
+  type="button"
+  className="ax-btn ax-btn--primary"
+  onClick={() => navigate('/training/new')}
+>
+  {IC_PLUS}
+  <span className="ax-btn__label">New Module</span>
+</button>
             )}
             {tab === 'completions' && (
               <button type="button" className="ax-btn ax-btn--primary" onClick={() => setModal('record-completion')}>
