@@ -561,3 +561,72 @@
     }
   }
 }
+
+
+/* Question type and optional video source */
+
+.training-builder__add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.training-builder__add-actions .training-builder__add-question {
+  flex: 1 1 240px;
+}
+
+.training-builder__fixed-option {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid var(--ax-border);
+  border-radius: var(--ax-radius-md);
+  color: var(--ax-text-strong);
+  background: var(--ax-surface);
+  font-size: var(--ax-text-sm);
+  font-weight: 600;
+}
+
+.training-builder__field .ax-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.training-builder__question {
+  min-width: 0;
+}
+
+.training-builder__question .training-builder__options {
+  min-width: 0;
+}
+
+.training-builder__question .training-builder__option {
+  min-width: 0;
+}
+
+.training-builder__question .training-builder__option .ax-input {
+  width: 100%;
+}
+
+@media (max-width: 760px) {
+  .training-builder__add-actions {
+    flex-direction: column;
+  }
+
+  .training-builder__add-actions .training-builder__add-question {
+    width: 100%;
+    flex-basis: auto;
+  }
+}
+
+@media (max-width: 480px) {
+  .training-builder__question-header {
+    align-items: flex-start;
+  }
+
+  .training-builder__fixed-option {
+    min-height: 40px;
+  }
+}
