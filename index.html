@@ -4,6 +4,15 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 
+<script>
+  if (window.location.hostname === 'phause-sumit.vercel.app') {
+    var canonicalUrl = new URL(window.location.href);
+    canonicalUrl.protocol = 'https:';
+    canonicalUrl.host = 'phause.webandappdevelopmenttech.com';
+    window.location.replace(canonicalUrl.href);
+  }
+</script>
+
 <!-- ============================================================ -->
 <!-- PHAUSE ANTI-FLASH THEME RESTORE — MUST be first executable    -->
 <!-- in <head>, before any stylesheet. Runs synchronously (~1ms), -->
