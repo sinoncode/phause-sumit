@@ -36,6 +36,12 @@ npm run build
 npm run preview
 ```
 
+For organization workspaces on subdomains, set `VITE_TENANT_BASE_DOMAIN` to the
+frontend's root hostname in Vercel (for example, `phause-sumit.vercel.app`).
+Configure the Vercel project and DNS provider to serve the wildcard
+`*.phause-sumit.vercel.app` domain. Organization signup returns a workspace URL;
+email verification transfers the session to that subdomain.
+
 ## Disclaimer
 
 Phause is intended for **authorized security awareness training only**. Run simulations only with the knowledge and approval of your organization.

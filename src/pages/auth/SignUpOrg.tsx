@@ -12,6 +12,7 @@ import {
 import { useAuthStore } from '../../stores/auth.store';
 import { apiClient, ApiError } from '../../api/client';
 import { useToastFeedback } from '../../hooks/useToastFeedback';
+import { createTenantHandoffUrl, tenantUrlPreview } from '../../lib/tenant-domain';
 
 
 // ── Password strength helpers ─────────────────────────────────────────────────
@@ -55,10 +56,29 @@ const REGIONS = [
   { value: 'sa-east-1',   label: 'South America (São Paulo)' },
 ];
 
+function subdomainFromOrganizationName(name: string): string {
+  const subdomain = name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 63)
+    .replace(/-+$/g, '');
+
+  if (!subdomain) return '';
+  return ['admin', 'api', 'app', 'auth', 'docs', 'mail', 'platform', 'status', 'support', 'www'].includes(subdomain)
+    ? `${subdomain}-org`
+    : subdomain;
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
 export function SignUpOrg() {
   const [fullName, setFullName] = useState('');
   const [orgName, setOrgName]   = useState('');
+  const [subdomain, setSubdomain] = useState('');
+  const [subdomainTouched, setSubdomainTouched] = useState(false);
+  const [tenantUrl, setTenantUrl] = useState('');
   const [email, setEmail]       = useState('');
   const [password, setPassword] = useState('');
   const [region, setRegion]     = useState('India');
@@ -74,6 +94,7 @@ export function SignUpOrg() {
   // Per-field error messages
   const [fullNameErr, setFullNameErr] = useToastFeedback('', 'error');
   const [orgNameErr, setOrgNameErr] = useToastFeedback('', 'error');
+  const [subdomainErr, setSubdomainErr] = useToastFeedback('', 'error');
   const [emailErr, setEmailErr] = useToastFeedback('', 'error');
   const [passErr, setPassErr] = useToastFeedback('', 'error');
 
@@ -93,6 +114,14 @@ export function SignUpOrg() {
         : on.length > 100
           ? 'Name must be 100 characters or fewer.'
           : '';
+    const normalizedSubdomain = subdomain.trim().toLowerCase();
+    const sdErr = !normalizedSubdomain
+      ? 'Enter a workspace subdomain.'
+      : !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(normalizedSubdomain)
+        ? 'Use 1–63 lowercase letters, numbers, or hyphens; do not start or end with a hyphen.'
+        : ['admin', 'api', 'app', 'auth', 'docs', 'mail', 'platform', 'status', 'support', 'www'].includes(normalizedSubdomain)
+          ? 'That subdomain is reserved. Please choose another.'
+          : '';
 
     const em = email.trim();
     const emErr = !em
@@ -107,11 +136,12 @@ export function SignUpOrg() {
 
     setFullNameErr(fnErr);
     setOrgNameErr(onErr);
+    setSubdomainErr(sdErr);
     setEmailErr(emErr);
     setPassErr(pwErr);
     setTermsTouched(true);
 
-    return !fnErr && !onErr && !emErr && !pwErr && terms;
+    return !fnErr && !onErr && !sdErr && !emErr && !pwErr && terms;
   }
 
   // ── Submit ──────────────────────────────────────────────────────────────────
@@ -125,19 +155,30 @@ export function SignUpOrg() {
       const body = {
         fullName: fullName.trim(),
         organizationName: orgName.trim(),
+        subdomain: subdomain.trim().toLowerCase(),
         email: email.trim().toLowerCase(),
         password,
         region,
         termsAccepted: terms,
       };
 
-      const res = await apiClient.post<{ email: string }>('/api/auth/register', null, body);
+      const res = await apiClient.post<{
+        email: string;
+        subdomain?: string;
+        tenantUrl?: string;
+      }>('/api/auth/register', null, body);
       setEmail(res.email ?? body.email);
+      if (res.subdomain) setSubdomain(res.subdomain);
+      if (res.tenantUrl) setTenantUrl(res.tenantUrl);
       setVerifyStep(true);
     } catch (err) {
       if (err instanceof ApiError) {
         if (err.status === 409) {
-          setError('An account with this email already exists. Try signing in instead.');
+          setError(
+            err.message.toLowerCase().includes('subdomain')
+              ? 'That workspace subdomain is already taken. Choose another one.'
+              : 'An account with this email already exists. Try signing in instead.',
+          );
         } else if (err.status === 400) {
           setError('Please check your details and try again.');
         } else {
@@ -165,11 +206,19 @@ export function SignUpOrg() {
         accessToken: string;
         refreshToken?: string;
         user?: { orgId?: string; organizationId?: string; permissions?: string[] };
-        organization?: { id?: string };
+        organization?: { id?: string; subdomain?: string; tenantUrl?: string };
         nextStep?: string;
       }>('/api/auth/verify-email', null, { email: email.trim().toLowerCase(), otp });
       const token = res.accessToken ?? '';
       if (!token) throw new Error('No token returned after email verification.');
+
+      const verifiedTenantUrl = res.organization?.tenantUrl ?? tenantUrl;
+      if (verifiedTenantUrl && new URL(verifiedTenantUrl).origin !== window.location.origin) {
+        window.location.assign(
+          createTenantHandoffUrl(verifiedTenantUrl, token, res.refreshToken),
+        );
+        return;
+      }
 
       // Save the refresh token if the backend returned one
       if (res.refreshToken) {
@@ -258,6 +307,11 @@ export function SignUpOrg() {
                 <p style={{ margin: 0, fontSize: 'var(--ax-text-sm)', color: 'var(--ax-text-muted)' }}>
                   {verifyStep ? `Enter the six-digit code sent to ${email}.` : 'Set up your organisation on Phause.'}
                 </p>
+                {verifyStep && tenantUrl && (
+                  <p style={{ margin: 0, fontSize: 'var(--ax-text-sm)', color: 'var(--ax-text-muted)' }}>
+                    Your workspace: <strong>{tenantUrl}</strong>
+                  </p>
+                )}
               </header>
 
               {/* Error alert */}
@@ -347,7 +401,13 @@ export function SignUpOrg() {
                     autoComplete="organization"
                     placeholder="Contoso Corp"
                     value={orgName}
-                    onChange={(e) => setOrgName(e.target.value)}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      setOrgName(value);
+                      if (!subdomainTouched) {
+                        setSubdomain(subdomainFromOrganizationName(value));
+                      }
+                    }}
                     aria-invalid={orgNameErr ? 'true' : 'false'}
                     aria-describedby="su-org-name-msg"
                     required
@@ -355,6 +415,40 @@ export function SignUpOrg() {
                   {orgNameErr && (
                     <p id="su-org-name-msg" className="ax-field__message ax-field__message--error">
                       {orgNameErr}
+                    </p>
+                  )}
+                </div>
+
+                {/* Organization workspace subdomain */}
+                <div className="ax-field">
+                  <label className="ax-label" htmlFor="su-subdomain">Workspace subdomain</label>
+                  <input
+                    id="su-subdomain"
+                    type="text"
+                    className={`ax-input${subdomainErr ? ' is-invalid' : ''}`}
+                    autoComplete="off"
+                    placeholder="technokraft"
+                    maxLength={63}
+                    value={subdomain}
+                    onChange={(e) => {
+                      setSubdomainTouched(true);
+                      setSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
+                    }}
+                    aria-invalid={subdomainErr ? 'true' : 'false'}
+                    aria-describedby="su-subdomain-msg su-subdomain-preview"
+                    required
+                  />
+                  <p id="su-subdomain-preview" className="ax-field__hint">
+                    Your workspace URL: {tenantUrlPreview(subdomain || 'your-org')}
+                  </p>
+                  {subdomainErr && (
+                    <p id="su-subdomain-msg" className="ax-field__message ax-field__message--error">
+                      {subdomainErr}
+                    </p>
+                  )}
+                  {!subdomainTouched && (
+                    <p className="ax-field__hint">
+                      Suggested from your organization name. You can change it.
                     </p>
                   )}
                 </div>

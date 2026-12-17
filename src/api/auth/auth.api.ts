@@ -8,6 +8,7 @@
 
 import { API_BASE_URL } from '../client';
 import { getRefreshToken, useAuthStore } from '../../stores/auth.store';
+import { isTenantSubdomainHost } from '../../lib/tenant-domain';
 
 const LOGIN_URL = 'https://phause.webandappdevelopmenttech.com/';
 
@@ -83,6 +84,8 @@ export async function logoutUser(): Promise<void> {
     console.error('Logout API error:', error);
   } finally {
     useAuthStore.getState().clearAll();
-    window.location.replace(LOGIN_URL);
+    window.location.replace(
+      isTenantSubdomainHost() ? '/auth/sign-in-org' : LOGIN_URL,
+    );
   }
 }

@@ -6,6 +6,10 @@ import {
 import { getRefreshToken, useAuthStore } from '../../stores/auth.store';
 import { apiClient, ApiError } from '../../api/client';
 import { useToastFeedback } from '../../hooks/useToastFeedback';
+import {
+  createTenantHandoffUrl,
+  isTenantSubdomainHost,
+} from '../../lib/tenant-domain';
 
 
 /** Decode a JWT without verifying the signature — used to extract claims. */
@@ -53,6 +57,7 @@ export function SignInOrg() {
         user?: {
           orgId?: string; organizationId?: string; org_id?: string;
           permissions?: string[];
+          roles?: unknown;
         };
         // flat fallbacks
         orgId?: string; organizationId?: string; org_id?: string;
@@ -144,12 +149,36 @@ export function SignInOrg() {
         }
       }
 
-      const websiteUrl = new URL('https://phause.webandappdevelopmenttech.com/');
-      const handoff = new URLSearchParams({ access_token: token });
+      if (isTenantSubdomainHost()) {
+        window.location.assign('/');
+        return;
+      }
+
       const refreshToken = getRefreshToken();
-      if (refreshToken) handoff.set('refresh_token', refreshToken);
-      websiteUrl.hash = handoff.toString();
-      window.location.assign(websiteUrl.toString());
+      let tenantUrl: string | undefined;
+      if (orgId) {
+        try {
+          const organization = await apiClient.get<{ tenantUrl?: string }>(
+            `/api/organizations/${encodeURIComponent(orgId)}`,
+            () => token,
+          );
+          tenantUrl = organization.tenantUrl;
+        } catch (error) {
+          console.error('Unable to resolve the organization workspace URL:', error);
+        }
+      }
+
+      if (tenantUrl) {
+        if (new URL(tenantUrl).origin === window.location.origin) {
+          window.location.assign('/');
+        } else {
+          window.location.assign(
+            createTenantHandoffUrl(tenantUrl, token, refreshToken ?? undefined),
+          );
+        }
+      } else {
+        window.location.assign('/');
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setError('Incorrect email or password. Please try again.');
