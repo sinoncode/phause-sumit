@@ -2,14 +2,17 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { PageHead } from '../../components/shell/PageHead';
 import {
   listEmployees,
+  listEmployeesForOrganization,
   createEmployee,
   importEmployeesCsv,
   updateEmployee as updateEmployeeApi,
   deleteEmployee as deleteEmployeeApi,
 } from '../../api/employees/employees.api';
+import { listAdminOrganizations, type AdminOrganizationOption } from '../../api/organisations/orgUsers.api';
 import { ApiError } from '../../api/client';
 import { useApiErrorHandler } from '../../hooks/useApiErrorHandler';
 import { useToastFeedback } from '../../hooks/useToastFeedback';
+import { useAuthStore } from '../../stores/auth.store';
 
 
 export type EmployeeSeniority = 'junior' | 'mid' | 'senior' | 'lead' | 'critical';
@@ -133,14 +136,28 @@ function parseCsv(csv: string): EmployeeFormValues[] {
 
 export function Employees() {
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
+  const [organizations, setOrganizations] = useState<AdminOrganizationOption[]>([]);
+  const [filterOrgId, setFilterOrgId] = useState('');
   const [page, setPage] = useState(1);
+  const userRole = useAuthStore((state) => state.userRole);
   const [modal, setModal] = useState<'create' | 'import' | { edit: EmployeeRecord } | { view: EmployeeRecord } | null>(null);
   const [, setErrorToast] = useToastFeedback('', 'error');
+  const isPlatformAdmin = userRole === 'admin';
+  const [loading, setLoading] = useState(true);
   const fileInput = useRef<HTMLInputElement>(null);
   const toastTimer = useRef<number | null>(null);
-  const pageCount = Math.max(1, Math.ceil(employees.length / PAGE_SIZE));
-  const rows = useMemo(() => employees.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), [employees, page]);
   const handleApiError = useApiErrorHandler();
+  const filteredEmployees = useMemo(
+    () => isPlatformAdmin && filterOrgId
+      ? employees.filter((employee) => employee.organisationId === filterOrgId)
+      : employees,
+    [employees, filterOrgId, isPlatformAdmin],
+  );
+  const pageCount = Math.max(1, Math.ceil(filteredEmployees.length / PAGE_SIZE));
+  const rows = useMemo(
+    () => filteredEmployees.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE),
+    [filteredEmployees, page],
+  );
 
   const showErrorToast = (message: string) => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
@@ -152,11 +169,37 @@ export function Employees() {
   };
 
   useEffect(() => {
-    listEmployees().then(setEmployees).catch((err: unknown) => {
-      showErrorToast(getEmployeeErrorMessage(err, 'Unable to load employees.', handleApiError));
-    });
+    let cancelled = false;
+    setLoading(true);
+
+    const loadEmployees = async () => {
+      if (!isPlatformAdmin) return { employees: await listEmployees(), organizations: [] };
+
+      const organizations = await listAdminOrganizations();
+      const employeesByOrganization = await Promise.all(
+        organizations.map((organization) => listEmployeesForOrganization(organization.id)),
+      );
+      return { employees: employeesByOrganization.flat(), organizations };
+    };
+
+    loadEmployees()
+      .then(({ employees: loadedEmployees, organizations: loadedOrganizations }) => {
+        if (cancelled) return;
+        setEmployees(loadedEmployees);
+        setOrganizations(loadedOrganizations);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          showErrorToast(getEmployeeErrorMessage(err, 'Unable to load employees.', handleApiError));
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isPlatformAdmin]);
 
   useEffect(() => () => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
@@ -214,21 +257,45 @@ export function Employees() {
     }
   };
 
+  const handleFilterChange = (organizationId: string) => {
+    setFilterOrgId(organizationId);
+    setPage(1);
+  };
+
   return <>
     <PageHead title="Employees" subtitle="Manage employees eligible for authorised phishing simulations." />
-    <div className="ax-cluster" style={{ gap: 'var(--ax-space-2)', marginBlockEnd: 'var(--ax-space-5)' }}>
+    <div className="ax-cluster justify-between" style={{ gap: 'var(--ax-space-2)', marginBlockEnd: 'var(--ax-space-5)' }}>
+      <div>
       <button type="button" className="ax-btn ax-btn--primary" onClick={() => setModal('create')}>{ICON_PLUS}<span className="ax-btn__label">Create Employee</span></button>
       <button type="button" className="ax-btn ax-btn--secondary" onClick={() => setModal('import')}>{ICON_UPLOAD}<span className="ax-btn__label">Bulk Import (CSV)</span></button>
       <input ref={fileInput} type="file" accept=".csv,text/csv" hidden onChange={handleFile} />
+</div>
+      {/* Org filter dropdown — "All organizations" is the default */}
+      {isPlatformAdmin && <div className="ax-field" style={{ maxWidth: 420, marginBlockEnd: 'var(--ax-space-5)' }}>
+        <label className="ax-label" htmlFor="org-user-tenant">Filter by Organization</label>
+        <select
+          id="org-user-tenant"
+          className="ax-select"
+          value={filterOrgId}
+          onChange={(e) => handleFilterChange(e.target.value)}
+        >
+          <option value="">All organizations ({employees.length})</option>
+          {organizations.map((organization) => (
+            <option key={organization.id} value={organization.id}>
+              {organization.name} ({employees.filter((employee) => employee.organisationId === organization.id).length})
+            </option>
+          ))}
+        </select>
+      </div>}
     </div>
-    <div className="ax-dash-grid"><section className="ax-card ax-col--12" role="region" aria-label="Employees"><div className="ax-card__header"><div className="ax-card__titles"><h2 className="ax-card__title">Employees</h2><p className="ax-card__subtitle">{employees.length.toLocaleString()} total employees</p></div></div><div className="ax-table-wrap" style={{ overflowX: 'auto' }}><table className="ax-table ax-table--hover"><thead className="ax-table__head"><tr>{[ 'Email', 'Name', 'Department', 'Seniority', 'Has consent', 'Action'].map((heading) => <th key={heading} className="ax-table__th" scope="col">{heading}</th>)}</tr></thead>
+    <div className="ax-dash-grid"><section className="ax-card ax-col--12" role="region" aria-label="Employees"><div className="ax-card__header"><div className="ax-card__titles"><h2 className="ax-card__title">Employees</h2><p className="ax-card__subtitle">{filteredEmployees.length.toLocaleString()} total employees</p></div></div><div className="ax-table-wrap" style={{ overflowX: 'auto' }}><table className="ax-table ax-table--hover"><thead className="ax-table__head"><tr>{[ 'Email', 'Name', 'Department', 'Seniority', 'Has consent', 'Action'].map((heading) => <th key={heading} className="ax-table__th" scope="col">{heading}</th>)}</tr></thead>
     
-    <tbody>{rows.map((employee) => <tr key={employee.id} className="ax-table__row">
+    <tbody>{loading ? <tr><td className="ax-table__td" colSpan={6}>Loading employees…</td></tr> : rows.length ? rows.map((employee) => <tr key={employee.id} className="ax-table__row">
       
       {/* <td className="ax-table__td ax-num">{employee.organisationId}</td> */}
       
       
-      <td className="ax-table__td">{employee.email}</td><td className="ax-table__td" style={{ color: 'var(--ax-text-strong)', fontWeight: 'var(--ax-weight-medium)' }}>{employee.name}</td><td className="ax-table__td">{employee.department}</td><td className="ax-table__td"><span className="ax-badge ax-badge--soft ax-badge--pill">{employee.seniority}</span></td><td className="ax-table__td"><ConsentBadge value={employee.hasConsent} /></td><td className="ax-table__td"><div className="ax-cluster" style={{ gap: 'var(--ax-space-1)' }}><button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label={`View ${employee.name}`} onClick={() => setModal({ view: employee })}>{ICON_EYE}</button><button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label={`Edit ${employee.name}`} onClick={() => setModal({ edit: employee })}>{ICON_EDIT}</button><button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label={`Delete ${employee.name}`} onClick={() => deleteEmployee(employee.id)}>{ICON_DELETE}</button></div></td></tr>)}</tbody></table></div><div className="ax-card__footer ax-cluster" style={{ justifyContent: 'space-between' }}><span style={{ color: 'var(--ax-text-muted)', fontSize: 'var(--ax-text-sm)' }}>Showing {rows.length ? (page - 1) * PAGE_SIZE + 1 : 0}–{Math.min(page * PAGE_SIZE, employees.length)} of {employees.length}</span><div className="ax-cluster" style={{ gap: 'var(--ax-space-2)' }}><button type="button" className="ax-btn ax-btn--ghost ax-btn--sm" disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button><span className="ax-num">Page {page} of {pageCount}</span><button type="button" className="ax-btn ax-btn--ghost ax-btn--sm" disabled={page === pageCount} onClick={() => setPage(page + 1)}>Next</button></div></div></section></div>
+      <td className="ax-table__td">{employee.email}</td><td className="ax-table__td" style={{ color: 'var(--ax-text-strong)', fontWeight: 'var(--ax-weight-medium)' }}>{employee.name}</td><td className="ax-table__td">{employee.department}</td><td className="ax-table__td"><span className="ax-badge ax-badge--soft ax-badge--pill">{employee.seniority}</span></td><td className="ax-table__td"><ConsentBadge value={employee.hasConsent} /></td><td className="ax-table__td"><div className="ax-cluster" style={{ gap: 'var(--ax-space-1)' }}><button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label={`View ${employee.name}`} onClick={() => setModal({ view: employee })}>{ICON_EYE}</button><button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label={`Edit ${employee.name}`} onClick={() => setModal({ edit: employee })}>{ICON_EDIT}</button><button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label={`Delete ${employee.name}`} onClick={() => deleteEmployee(employee.id)}>{ICON_DELETE}</button></div></td></tr>) : <tr><td className="ax-table__td" colSpan={6}>No employees found.</td></tr>}</tbody></table></div><div className="ax-card__footer ax-cluster" style={{ justifyContent: 'space-between' }}><span style={{ color: 'var(--ax-text-muted)', fontSize: 'var(--ax-text-sm)' }}>Showing {rows.length ? (page - 1) * PAGE_SIZE + 1 : 0}–{Math.min(page * PAGE_SIZE, filteredEmployees.length)} of {filteredEmployees.length}</span><div className="ax-cluster" style={{ gap: 'var(--ax-space-2)' }}><button type="button" className="ax-btn ax-btn--ghost ax-btn--sm" disabled={page === 1 || loading} onClick={() => setPage(page - 1)}>Previous</button><span className="ax-num">Page {page} of {pageCount}</span><button type="button" className="ax-btn ax-btn--ghost ax-btn--sm" disabled={page === pageCount || loading} onClick={() => setPage(page + 1)}>Next</button></div></div></section></div>
     {modal === 'create' && <EmployeeModal title="Create employee" onCancel={() => setModal(null)} onSubmit={(values) => addEmployees([values])} />}
     {modal === 'import' && <div role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setModal(null)} style={{ position: 'fixed', inset: 0, zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'rgba(15,18,25,.5)', padding: 'var(--ax-space-4)' }}><div className="ax-card" role="dialog" aria-modal="true" style={{ width: '100%', maxWidth: 520 }}><div className="ax-card__header"><div className="ax-card__titles"><h2 className="ax-card__title">Bulk import employees</h2><p className="ax-card__subtitle">CSV columns: email,name,department,seniority,hasConsent</p></div><button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label="Close" onClick={() => setModal(null)}>{ICON_CLOSE}</button></div><div className="ax-card__body"><p style={{ color: 'var(--ax-text-muted)', fontSize: 'var(--ax-text-sm)' }}>Organisation ID is assigned from the current organisation context during import.</p><button type="button" className="ax-btn ax-btn--primary" onClick={() => fileInput.current?.click()}>{ICON_UPLOAD}<span className="ax-btn__label">Choose CSV file</span></button><pre style={{ marginBlockStart: 'var(--ax-space-4)', overflowX: 'auto', fontSize: 'var(--ax-text-xs)', color: 'var(--ax-text-muted)' }}>{SAMPLE_CSV}</pre></div></div></div>}
     {modal && typeof modal === 'object' && 'edit' in modal && <EmployeeModal title="Edit employee" initial={{ email: modal.edit.email, firstName: modal.edit.firstName, lastName: modal.edit.lastName, department: modal.edit.department, jobRole: modal.edit.jobRole, seniority: modal.edit.seniority, hasConsent: modal.edit.hasConsent }} onCancel={() => setModal(null)} onSubmit={updateEmployee} />}

@@ -11,8 +11,8 @@
  *   DELETE /api/employees/:id          — soft-deactivate (204)
  */
 
-import { apiClient } from '../client';
-import { getAppToken, useAuthStore } from '../../stores/auth.store';
+import { apiClient, API_BASE_URL, ApiError } from '../client';
+import { getAdminToken, getAppToken, useAuthStore } from '../../stores/auth.store';
 import type { EmployeeRecord, EmployeeFormValues } from '../../pages/employees/Employees';
 
 function adapt(raw: Record<string, unknown>): EmployeeRecord {
@@ -21,7 +21,7 @@ function adapt(raw: Record<string, unknown>): EmployeeRecord {
   const lastName = String(raw.lastName ?? nameLastParts.join(' '));
   return {
     id:             String(raw.id ?? ''),
-    organisationId: String(raw.organisationId ?? raw.organizationId ?? raw.orgId ?? ''),
+    organisationId: String(raw.organisationId ?? raw.organisation_id ?? raw.organizationId ?? raw.organization_id ?? raw.orgId ?? raw.org_id ?? ''),
     email:          String(raw.email ?? ''),
     firstName,
     lastName,
@@ -33,10 +33,38 @@ function adapt(raw: Record<string, unknown>): EmployeeRecord {
   };
 }
 
-export async function listEmployees(): Promise<EmployeeRecord[]> {
-  const raw = await apiClient.get<unknown[]>('/api/employees', getAppToken);
+function adaptEmployeeList(raw: unknown): EmployeeRecord[] {
   if (!Array.isArray(raw)) throw new Error('The employees API returned an invalid response.');
-  return raw.map((r) => adapt(r as Record<string, unknown>));
+  return raw.map((employee) => adapt(employee as Record<string, unknown>));
+}
+
+export async function listEmployees(): Promise<EmployeeRecord[]> {
+  return adaptEmployeeList(await apiClient.get<unknown[]>('/api/employees', getAppToken));
+}
+
+/** List employees for one tenant using the platform-admin tenant context. */
+export async function listEmployeesForOrganization(organizationId: string): Promise<EmployeeRecord[]> {
+  const token = getAdminToken();
+  if (!token) throw new ApiError(401, null, 'Admin sign in is required.');
+
+  const response = await fetch(`${API_BASE_URL}/api/employees`, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'x-tenant-id': organizationId,
+    },
+  });
+
+  if (!response.ok) {
+    const responseText = await response.text();
+    let body: unknown = responseText;
+    try { body = JSON.parse(responseText) as unknown; } catch { /* Keep the response text for the API error. */ }
+    throw new ApiError(response.status, body, `Unable to load employees for organization ${organizationId}.`);
+  }
+
+  return adaptEmployeeList(await response.json()).map((employee) => ({
+    ...employee,
+    organisationId: employee.organisationId || organizationId,
+  }));
 }
 
 export async function createEmployee(values: EmployeeFormValues & { organisationId?: string }): Promise<EmployeeRecord> {
