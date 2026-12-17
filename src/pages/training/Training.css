@@ -1,0 +1,576 @@
+/* ============================================================
+   Training page layout
+============================================================ */
+
+.ax-training-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.ax-training-tabs-header {
+  padding-bottom: 0 !important;
+}
+
+.ax-training-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.ax-training-tab {
+  position: relative;
+  padding: 14px 20px;
+  border: 0;
+  background: transparent;
+  color: var(--ax-text-muted);
+  font-size: var(--ax-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 180ms ease;
+}
+
+.ax-training-tab::after {
+  position: absolute;
+  right: 16px;
+  bottom: 0;
+  left: 16px;
+  height: 2px;
+  content: "";
+  background: var(--ax-accent);
+  transform: scaleX(0);
+  transform-origin: center;
+  transition: transform 200ms ease;
+}
+
+.ax-training-tab:hover,
+.ax-training-tab.is-active {
+  color: var(--ax-accent);
+}
+
+.ax-training-tab.is-active {
+  font-weight: 650;
+}
+
+.ax-training-tab.is-active::after {
+  transform: scaleX(1);
+}
+
+/* ============================================================
+   Training grid
+============================================================ */
+
+.ax-training-module-panel {
+  padding: 24px;
+}
+
+.ax-training-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 22px;
+  align-items: stretch;
+}
+
+/* ============================================================
+   Training card
+============================================================ */
+
+.ax-training-card {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--ax-border);
+  border-radius: 16px;
+  background: var(--ax-surface, var(--ax-card, white));
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.035);
+  transition:
+    transform 240ms ease,
+    border-color 240ms ease,
+    box-shadow 240ms ease;
+  animation: ax-training-card-enter 420ms ease both;
+}
+
+.ax-training-card:hover {
+  transform: translateY(-5px);
+  border-color: color-mix(
+    in oklch,
+    var(--ax-accent) 45%,
+    var(--ax-border)
+  );
+  box-shadow: 0 14px 35px rgba(0, 0, 0, 0.09);
+}
+
+@keyframes ax-training-card-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ============================================================
+   Banner
+============================================================ */
+
+.ax-training-card__banner {
+  position: relative;
+  display: flex;
+  min-height: 145px;
+  overflow: hidden;
+  padding: 22px;
+  align-items: flex-start;
+}
+
+.ax-training-card__banner-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.ax-training-card__eyebrow {
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+}
+
+.ax-training-card__banner-icon {
+  display: flex;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.13);
+  color: white;
+  backdrop-filter: blur(10px);
+}
+
+.ax-training-card__banner-icon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.ax-training-card__banner-decoration {
+  position: absolute;
+  width: 180px;
+  height: 180px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.ax-training-card__banner-decoration--one {
+  top: -105px;
+  right: -25px;
+}
+
+.ax-training-card__banner-decoration--two {
+  right: 35px;
+  bottom: -135px;
+  width: 220px;
+  height: 220px;
+}
+
+/* ============================================================
+   Card content
+============================================================ */
+
+.ax-training-card__content {
+  padding: 20px;
+}
+
+.ax-training-card__category {
+  display: inline-block;
+  margin-bottom: 8px;
+  color: var(--ax-accent);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+}
+
+.ax-training-card__title {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  color: var(--ax-text-strong);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+.ax-training-card__metadata {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 22px;
+  padding: 14px 0;
+  border-top: 1px solid var(--ax-border);
+  border-bottom: 1px solid var(--ax-border);
+}
+
+.ax-training-card__meta {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ax-training-card__meta-label {
+  color: var(--ax-text-subtle);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.55px;
+  line-height: 1.4;
+}
+
+.ax-training-card__meta-value {
+  overflow: hidden;
+  color: var(--ax-text-strong);
+  font-size: 13px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ============================================================
+   Card action buttons
+============================================================ */
+
+.ax-training-card__footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr 42px;
+  gap: 8px;
+  margin-top: 17px;
+}
+
+.ax-training-action {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 10px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px solid var(--ax-border);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ax-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    transform 180ms ease;
+}
+
+.ax-training-action svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.ax-training-action:hover {
+  transform: translateY(-2px);
+}
+
+.ax-training-action--configure:hover {
+  border-color: var(--ax-accent);
+  background: color-mix(
+    in oklch,
+    var(--ax-accent) 10%,
+    transparent
+  );
+  color: var(--ax-accent);
+}
+
+.ax-training-action--preview:hover {
+  border-color: var(--ax-viz-cyan);
+  background: color-mix(
+    in oklch,
+    var(--ax-viz-cyan) 10%,
+    transparent
+  );
+  color: var(--ax-viz-cyan);
+}
+
+.ax-training-action--delete {
+  color: var(--ax-danger-500);
+}
+
+.ax-training-action--delete:hover {
+  border-color: var(--ax-danger-500);
+  background: color-mix(
+    in oklch,
+    var(--ax-danger-500) 10%,
+    transparent
+  );
+}
+
+.ax-training-card__date {
+  margin-top: 15px;
+  color: var(--ax-text-subtle);
+  font-size: 11px;
+}
+
+/* ============================================================
+   Loading skeleton
+============================================================ */
+
+.ax-training-skeleton {
+  overflow: hidden;
+  border: 1px solid var(--ax-border);
+  border-radius: 16px;
+  background: var(--ax-surface, var(--ax-card, white));
+}
+
+.ax-training-skeleton__banner {
+  height: 145px;
+  background: color-mix(
+    in oklch,
+    var(--ax-text-subtle) 13%,
+    transparent
+  );
+  animation: ax-training-shimmer 1.4s ease-in-out infinite;
+}
+
+.ax-training-skeleton__body {
+  display: grid;
+  gap: 13px;
+  padding: 20px;
+}
+
+.ax-training-skeleton__body span {
+  height: 13px;
+  border-radius: 5px;
+  background: color-mix(
+    in oklch,
+    var(--ax-text-subtle) 13%,
+    transparent
+  );
+  animation: ax-training-shimmer 1.4s ease-in-out infinite;
+}
+
+.ax-training-skeleton__body span:nth-child(1) {
+  width: 70%;
+}
+
+.ax-training-skeleton__body span:nth-child(2) {
+  width: 100%;
+}
+
+.ax-training-skeleton__body span:nth-child(3) {
+  width: 45%;
+}
+
+@keyframes ax-training-shimmer {
+  0%,
+  100% {
+    opacity: 0.5;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+/* ============================================================
+   Empty state
+============================================================ */
+
+.ax-training-empty-state {
+  display: flex;
+  min-height: 330px;
+  padding: 35px 20px;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  text-align: center;
+}
+
+.ax-training-empty-state__icon {
+  display: flex;
+  width: 60px;
+  height: 60px;
+  margin-bottom: 18px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 18px;
+  background: color-mix(
+    in oklch,
+    var(--ax-accent) 10%,
+    transparent
+  );
+  color: var(--ax-accent);
+}
+
+.ax-training-empty-state__icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+.ax-training-empty-state h3 {
+  margin: 0 0 8px;
+  color: var(--ax-text-strong);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.ax-training-empty-state p {
+  margin: 0 0 20px;
+  color: var(--ax-text-muted);
+  font-size: 13px;
+}
+
+.ax-training-empty {
+  padding: 35px 20px;
+  color: var(--ax-text-muted);
+  text-align: center;
+}
+
+/* ============================================================
+   Table helpers
+============================================================ */
+
+.ax-training-status {
+  display: inline-flex;
+  padding: 4px 9px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 99px;
+  font-size: var(--ax-text-xs);
+  font-weight: 600;
+}
+
+.ax-training-status__dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ax-training-table-primary {
+  color: var(--ax-text-strong);
+  font-weight: 600;
+}
+
+.ax-training-table-secondary {
+  margin-top: 3px;
+  color: var(--ax-text-subtle);
+  font-size: var(--ax-text-xs);
+}
+
+.ax-training-search__form {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.ax-training-search__form .ax-field {
+  flex: 1 1 240px;
+  margin-bottom: 0;
+}
+
+/* ============================================================
+   Modal
+============================================================ */
+
+.ax-training-modal-overlay {
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  padding: 20px;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 18, 25, 0.58);
+  backdrop-filter: blur(5px);
+  inset: 0;
+  animation: ax-training-overlay-enter 180ms ease;
+}
+
+@keyframes ax-training-overlay-enter {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+/* ============================================================
+   Responsive
+============================================================ */
+
+@media (max-width: 1100px) {
+  .ax-training-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .ax-training-kpis {
+    grid-template-columns: 1fr;
+  }
+
+  .ax-training-module-panel {
+    padding: 14px;
+  }
+
+  .ax-training-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .ax-training-card__banner {
+    min-height: 125px;
+  }
+
+  .ax-training-tabs {
+    width: 100%;
+  }
+
+  .ax-training-tab {
+    padding: 12px 10px;
+    font-size: 12px;
+  }
+
+  .ax-training-search__form {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .ax-training-search__form .ax-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ax-training-card,
+  .ax-training-card *,
+  .ax-training-tab,
+  .ax-training-action {
+    animation: none !important;
+    transition: none !important;
+  }
+}

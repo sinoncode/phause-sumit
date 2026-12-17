@@ -1,14 +1,55 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  BookOpen,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  FileImage,
+  FileText,
+  FileVideo,
+  ImagePlus,
+  Loader2,
+  Plus,
+  Search,
+  Trash2,
+  UploadCloud,
+  Users,
+  X,
+} from 'lucide-react';
+
 import { PageHead } from '../../components/shell/PageHead';
 import { apiClient, API_BASE_URL } from '../../api/client';
 import { getAppToken, useAuthStore } from '../../stores/auth.store';
 import './TrainingCreate.css';
 
-type VideoSource = 'none' | 'upload' | 'url';
-type QuestionType = 'multiple_choice' | 'true_false';
+/* =========================================================
+   API CONFIGURATION
 
-interface TrainingQuestion {
+   Confirm these two routes with your backend developer.
+========================================================= */
+
+const API = {
+  employees: '/api/employees',
+  upload: '/api/training/materials/upload',
+  createTraining: '/api/training/modules',
+};
+
+type QuestionType = 'multiple_choice' | 'true_false';
+type MaterialType = 'video' | 'pdf' | 'image';
+
+interface Employee {
+  id: string;
+  name: string;
+  email: string;
+  department?: string;
+  avatar?: string;
+}
+
+interface Question {
   id: string;
   type: QuestionType;
   prompt: string;
@@ -16,222 +57,290 @@ interface TrainingQuestion {
   correctAnswer: number;
 }
 
-interface TrainingVideoSection {
+interface Material {
   id: string;
   title: string;
-  sourceType: VideoSource;
+  type: MaterialType;
   file: File | null;
-  videoUrl: string;
-  questions: TrainingQuestion[];
+  url: string;
+  questions: Question[];
 }
 
-interface TrainingDraft {
+interface TrainingForm {
   title: string;
   category: string;
   slug: string;
-  questions: TrainingQuestion[];
-  videos: TrainingVideoSection[];
+  maxAttempts: number;
+  passingMarks: number;
+  attemptUntil: string;
+  employeeIds: string[];
+  questions: Question[];
+  materials: Material[];
 }
 
-interface UploadedVideoResponse {
-  url?: string;
-  videoUrl?: string;
-  contentRef?: string;
-  data?: {
-    url?: string;
-    videoUrl?: string;
-    contentRef?: string;
-  };
+interface ApiEmployee {
+  id?: string | number;
+  _id?: string;
+  userId?: string;
+  name?: string;
+  fullName?: string;
+  firstName?: string;
+  lastName?: string;
+  email?: string;
+  department?: string;
+  avatar?: string;
+  profileImage?: string;
 }
 
-const VIDEO_UPLOAD_ENDPOINT = '/api/training/videos/upload';
-const TRAINING_CREATE_ENDPOINT = '/api/training/modules';
 const MIN_OPTIONS = 6;
-const MAX_VIDEO_SIZE_MB = 500;
-const TRUE_FALSE_OPTIONS = ['True', 'False'];
-const ALLOWED_VIDEO_TYPES = [
-  'video/mp4',
-  'video/webm',
-  'video/ogg',
-  'video/quicktime',
-];
+const MAX_FILE_SIZE_MB = 500;
+
+const ACCEPTED_FILES: Record<MaterialType, string[]> = {
+  video: ['video/mp4', 'video/webm', 'video/ogg', 'video/quicktime'],
+  pdf: ['application/pdf'],
+  image: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+};
 
 const makeId = () =>
   typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
-const makeQuestion = (type: QuestionType = 'multiple_choice'): TrainingQuestion => ({
-  id: makeId(),
-  type,
-  prompt: '',
-  options:
-    type === 'true_false'
-      ? [...TRUE_FALSE_OPTIONS]
-      : Array.from({ length: MIN_OPTIONS }, () => ''),
-  correctAnswer: -1,
-});
-
-const makeVideo = (): TrainingVideoSection => ({
-  id: makeId(),
-  title: '',
-  sourceType: 'none',
-  file: null,
-  videoUrl: '',
-  questions: [],
-});
-
 const slugify = (value: string) =>
   value
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^-|-$/g, '');
 
-function getUploadedUrl(response: UploadedVideoResponse): string {
-  return (
-    response.url ??
-    response.videoUrl ??
-    response.contentRef ??
-    response.data?.url ??
-    response.data?.videoUrl ??
-    response.data?.contentRef ??
-    ''
-  );
-}
+const todayISO = () => {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
 
-async function uploadTrainingVideo(file: File): Promise<string> {
+const createQuestion = (
+  type: QuestionType = 'multiple_choice',
+): Question => ({
+  id: makeId(),
+  type,
+  prompt: '',
+  options:
+    type === 'true_false'
+      ? ['True', 'False']
+      : Array.from({ length: MIN_OPTIONS }, () => ''),
+  correctAnswer: -1,
+});
+
+const createMaterial = (type: MaterialType = 'video'): Material => ({
+  id: makeId(),
+  title: '',
+  type,
+  file: null,
+  url: '',
+  questions: [],
+});
+
+const emptyForm = (): TrainingForm => ({
+  title: '',
+  category: '',
+  slug: '',
+  maxAttempts: 3,
+  passingMarks: 70,
+  attemptUntil: '',
+  employeeIds: [],
+  questions: [],
+  materials: [],
+});
+
+/* =========================================================
+   AUTHENTICATED REQUEST HELPERS
+========================================================= */
+
+function getAuthHeaders(): Record<string, string> {
   const token = getAppToken();
 
   if (!token) {
     throw new Error('Your session has expired. Please sign in again.');
   }
 
-  const formData = new FormData();
-  formData.append('video', file);
-
-  const authState = useAuthStore.getState();
   const headers: Record<string, string> = {
     Authorization: `Bearer ${token}`,
   };
 
-  if (authState.orgId) {
-    headers['x-tenant-id'] = authState.orgId;
+  const orgId = useAuthStore.getState().orgId;
+
+  if (orgId) {
+    headers['x-tenant-id'] = orgId;
   }
 
-  const response = await fetch(
-    `${API_BASE_URL}${VIDEO_UPLOAD_ENDPOINT}`,
-    {
-      method: 'POST',
-      headers,
-      body: formData,
+  return headers;
+}
+
+async function fetchEmployees(): Promise<Employee[]> {
+  const response = await fetch(`${API_BASE_URL}${API.employees}`, {
+    method: 'GET',
+    headers: {
+      ...getAuthHeaders(),
+      Accept: 'application/json',
     },
-  );
+  });
 
-  const rawText = await response.text();
-
-  let result: UploadedVideoResponse & { message?: string } = {};
-
-  try {
-    result = rawText ? JSON.parse(rawText) : {};
-  } catch {
-    throw new Error('The video upload service returned an unreadable response.');
-  }
+  const result = await response.json();
 
   if (!response.ok) {
-    throw new Error(
-      result.message || `Video upload failed (${response.status}).`,
-    );
+    throw new Error(result.message || 'Unable to load employees.');
   }
 
-  const url = getUploadedUrl(result);
+  const rows: ApiEmployee[] = Array.isArray(result)
+    ? result
+    : result.data?.employees ??
+      result.employees ??
+      result.data?.users ??
+      result.users ??
+      result.data ??
+      [];
+
+  if (!Array.isArray(rows)) {
+    throw new Error('Unexpected employee API response format.');
+  }
+
+  return rows.map((employee) => {
+    const name =
+      employee.name ||
+      employee.fullName ||
+      [employee.firstName, employee.lastName].filter(Boolean).join(' ') ||
+      employee.email ||
+      'Unnamed employee';
+
+    return {
+      id: String(
+        employee.id ?? employee._id ?? employee.userId ?? '',
+      ),
+      name,
+      email: employee.email || '',
+      department: employee.department || '',
+      avatar: employee.avatar || employee.profileImage || '',
+    };
+  }).filter((employee) => employee.id);
+}
+
+async function uploadMaterial(file: File): Promise<string> {
+  const formData = new FormData();
+
+  // Generic field. Change this if your backend expects another name.
+  formData.append('file', file);
+
+  const response = await fetch(`${API_BASE_URL}${API.upload}`, {
+    method: 'POST',
+    headers: getAuthHeaders(),
+    body: formData,
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(result.message || `Unable to upload ${file.name}.`);
+  }
+
+  const url =
+    result.url ||
+    result.fileUrl ||
+    result.contentRef ||
+    result.data?.url ||
+    result.data?.fileUrl ||
+    result.data?.contentRef;
 
   if (!url) {
-    throw new Error(
-      'Upload succeeded, but the response did not contain a video URL.',
-    );
+    throw new Error(`No uploaded file URL returned for ${file.name}.`);
   }
 
   return url;
 }
 
-function validateQuestion(
-  question: TrainingQuestion,
-  label: string,
-): string | null {
+/* =========================================================
+   VALIDATION
+========================================================= */
+
+function validateQuestion(question: Question): string | null {
   if (!question.prompt.trim()) {
-    return `Enter the question text for ${label}.`;
+    return 'Please enter the question.';
   }
 
   if (question.type === 'multiple_choice') {
     if (question.options.length < MIN_OPTIONS) {
-      return `${label} must have at least ${MIN_OPTIONS} options.`;
+      return 'Multiple-choice questions need at least six options.';
     }
 
     if (question.options.some((option) => !option.trim())) {
-      return `Fill in every answer option for ${label}.`;
+      return 'Please complete all answer options.';
     }
   }
 
   if (
-    !Number.isInteger(question.correctAnswer) ||
     question.correctAnswer < 0 ||
     question.correctAnswer >= question.options.length
   ) {
-    return `Select the correct answer for ${label}.`;
+    return 'Please select the correct answer.';
   }
 
   return null;
 }
 
-function validateDraft(draft: TrainingDraft): string | null {
-  if (!draft.title.trim()) return 'Enter a training title.';
-  if (!draft.category.trim()) return 'Enter a training category.';
-  if (!draft.slug.trim()) return 'Enter a module slug.';
+function validateForm(form: TrainingForm): string | null {
+  if (!form.title.trim()) return 'Training title is required.';
+  if (!form.category.trim()) return 'Training category is required.';
+  if (!form.slug.trim()) return 'Module slug is required.';
 
-  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draft.slug)) {
-    return 'Use a valid slug: lowercase letters, numbers, and hyphens only.';
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(form.slug)) {
+    return 'Use lowercase letters, numbers and hyphens in the slug.';
   }
 
-  if (draft.questions.length === 0 && draft.videos.length === 0) {
-    return 'Add at least one question or one video section before publishing.';
+  if (!Number.isInteger(form.maxAttempts) || form.maxAttempts < 1) {
+    return 'Maximum attempts must be at least 1.';
   }
 
-  for (let index = 0; index < draft.questions.length; index += 1) {
-    const error = validateQuestion(
-      draft.questions[index],
-      `standalone question ${index + 1}`,
-    );
+  if (!Number.isInteger(form.passingMarks) || form.passingMarks < 0 || form.passingMarks > 100) {
+    return 'Passing marks must be a whole number between 0 and 100.';
+  }
 
+  if (!form.attemptUntil) {
+    return 'Please select an attempt-until date.';
+  }
+
+  if (form.attemptUntil <= todayISO()) {
+    return 'Attempt-until date must be a future date.';
+  }
+
+  if (form.employeeIds.length === 0) {
+    return 'Please assign this training to at least one employee.';
+  }
+
+  if (
+    form.questions.length === 0 &&
+    form.materials.length === 0
+  ) {
+    return 'Add at least one training material or question.';
+  }
+
+  for (const question of form.questions) {
+    const error = validateQuestion(question);
     if (error) return error;
   }
 
-  for (let videoIndex = 0; videoIndex < draft.videos.length; videoIndex += 1) {
-    const video = draft.videos[videoIndex];
-    const label = `Video ${videoIndex + 1}`;
-
-    if (video.sourceType === 'url' && video.videoUrl.trim()) {
-      try {
-        new URL(video.videoUrl.trim());
-      } catch {
-        return `Enter a valid URL for ${label}.`;
-      }
+  for (const material of form.materials) {
+    if (!material.title.trim()) {
+      return 'Please enter a title for every training material.';
     }
 
-    if (video.sourceType === 'upload' && !video.file) {
-      return `Choose a video file for ${label}, or select No video.`;
+    if (!material.file && !material.url.trim()) {
+      return `Please upload a file for "${material.title}".`;
     }
 
-    for (
-      let questionIndex = 0;
-      questionIndex < video.questions.length;
-      questionIndex += 1
-    ) {
-      const error = validateQuestion(
-        video.questions[questionIndex],
-        `${label}, question ${questionIndex + 1}`,
-      );
-
+    for (const question of material.questions) {
+      const error = validateQuestion(question);
       if (error) return error;
     }
   }
@@ -239,293 +348,273 @@ function validateDraft(draft: TrainingDraft): string | null {
   return null;
 }
 
-function serializeQuestion(question: TrainingQuestion) {
-  return {
-    type: question.type,
-    question: question.prompt.trim(),
-    options: question.options.map((option) => option.trim()),
-    correctAnswer: question.correctAnswer,
-    correctAnswerText: question.options[question.correctAnswer],
-  };
-}
+/* =========================================================
+   MAIN COMPONENT
+========================================================= */
 
 export function TrainingCreate() {
   const navigate = useNavigate();
 
-  const [draft, setDraft] = useState<TrainingDraft>({
-    title: '',
-    category: '',
-    slug: '',
-    questions: [],
-    videos: [],
-  });
+  const [form, setForm] = useState<TrainingForm>(emptyForm());
+  const [employees, setEmployees] = useState<Employee[]>([]);
+  const [employeeSearch, setEmployeeSearch] = useState('');
+  const [employeeDropdownOpen, setEmployeeDropdownOpen] = useState(false);
+  const [employeeLoading, setEmployeeLoading] = useState(true);
+  const [employeeError, setEmployeeError] = useState('');
 
-  const [slugManuallyEdited, setSlugManuallyEdited] = useState(false);
+  const [slugEdited, setSlugEdited] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const questionCount = useMemo(
+  useEffect(() => {
+    let active = true;
+
+    fetchEmployees()
+      .then((data) => {
+        if (active) setEmployees(data);
+      })
+      .catch((err) => {
+        if (active) {
+          setEmployeeError(
+            err instanceof Error ? err.message : 'Unable to load employees.',
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setEmployeeLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectedEmployees = useMemo(
     () =>
-      draft.questions.length +
-      draft.videos.reduce(
-        (total, video) => total + video.questions.length,
-        0,
-      ),
-    [draft.questions, draft.videos],
+      form.employeeIds
+        .map((id) => employees.find((employee) => employee.id === id))
+        .filter((employee): employee is Employee => Boolean(employee)),
+    [form.employeeIds, employees],
   );
 
-  function updateTraining<K extends keyof TrainingDraft>(
+  const filteredEmployees = useMemo(() => {
+    const query = employeeSearch.toLowerCase().trim();
+
+    return employees.filter((employee) => {
+      const matches =
+        !query ||
+        employee.name.toLowerCase().includes(query) ||
+        employee.email.toLowerCase().includes(query) ||
+        employee.department?.toLowerCase().includes(query);
+
+      return matches && !form.employeeIds.includes(employee.id);
+    });
+  }, [employees, employeeSearch, form.employeeIds]);
+
+  const questionCount =
+    form.questions.length +
+    form.materials.reduce(
+      (total, material) => total + material.questions.length,
+      0,
+    );
+
+  function updateForm<K extends keyof TrainingForm>(
     key: K,
-    value: TrainingDraft[K],
+    value: TrainingForm[K],
   ) {
-    setDraft((current) => ({
-      ...current,
-      [key]: value,
-    }));
+    setForm((current) => ({ ...current, [key]: value }));
   }
 
-  function updateStandaloneQuestion(
-    questionId: string,
-    updater: (question: TrainingQuestion) => TrainingQuestion,
+  function addEmployee(employee: Employee) {
+    updateForm('employeeIds', [...form.employeeIds, employee.id]);
+    setEmployeeSearch('');
+  }
+
+  function removeEmployee(id: string) {
+    updateForm(
+      'employeeIds',
+      form.employeeIds.filter((employeeId) => employeeId !== id),
+    );
+  }
+
+  function addMaterial(type: MaterialType) {
+    updateForm('materials', [...form.materials, createMaterial(type)]);
+  }
+
+  function updateMaterial(
+    id: string,
+    updater: (material: Material) => Material,
   ) {
-    setDraft((current) => ({
+    setForm((current) => ({
       ...current,
-      questions: current.questions.map((question) =>
-        question.id === questionId ? updater(question) : question,
+      materials: current.materials.map((material) =>
+        material.id === id ? updater(material) : material,
       ),
     }));
   }
 
-  function addStandaloneQuestion(type: QuestionType = 'multiple_choice') {
-    setDraft((current) => ({
-      ...current,
-      questions: [...current.questions, makeQuestion(type)],
-    }));
-    setError('');
+  function removeMaterial(id: string) {
+    updateForm(
+      'materials',
+      form.materials.filter((material) => material.id !== id),
+    );
   }
 
-  function removeStandaloneQuestion(questionId: string) {
-    setDraft((current) => ({
-      ...current,
-      questions: current.questions.filter(
-        (question) => question.id !== questionId,
-      ),
-    }));
-  }
-
-  function updateVideo(
-    videoId: string,
-    updater: (video: TrainingVideoSection) => TrainingVideoSection,
-  ) {
-    setDraft((current) => ({
-      ...current,
-      videos: current.videos.map((video) =>
-        video.id === videoId ? updater(video) : video,
-      ),
-    }));
-  }
-
-  function addVideo() {
-    setDraft((current) => ({
-      ...current,
-      videos: [...current.videos, makeVideo()],
-    }));
-    setError('');
-  }
-
-  function removeVideo(videoId: string) {
-    setDraft((current) => ({
-      ...current,
-      videos: current.videos.filter((video) => video.id !== videoId),
-    }));
-  }
-
-  function addVideoQuestion(
-    videoId: string,
+  function addQuestion(
+    materialId?: string,
     type: QuestionType = 'multiple_choice',
   ) {
-    updateVideo(videoId, (video) => ({
-      ...video,
-      questions: [...video.questions, makeQuestion(type)],
+    if (!materialId) {
+      updateForm('questions', [
+        ...form.questions,
+        createQuestion(type),
+      ]);
+      return;
+    }
+
+    updateMaterial(materialId, (material) => ({
+      ...material,
+      questions: [...material.questions, createQuestion(type)],
     }));
   }
 
-  function updateVideoQuestion(
-    videoId: string,
+  function updateQuestion(
     questionId: string,
-    updater: (question: TrainingQuestion) => TrainingQuestion,
+    updater: (question: Question) => Question,
+    materialId?: string,
   ) {
-    updateVideo(videoId, (video) => ({
-      ...video,
-      questions: video.questions.map((question) =>
+    if (!materialId) {
+      updateForm(
+        'questions',
+        form.questions.map((question) =>
+          question.id === questionId ? updater(question) : question,
+        ),
+      );
+      return;
+    }
+
+    updateMaterial(materialId, (material) => ({
+      ...material,
+      questions: material.questions.map((question) =>
         question.id === questionId ? updater(question) : question,
       ),
     }));
   }
 
-  function removeVideoQuestion(videoId: string, questionId: string) {
-    updateVideo(videoId, (video) => ({
-      ...video,
-      questions: video.questions.filter(
+  function removeQuestion(questionId: string, materialId?: string) {
+    if (!materialId) {
+      updateForm(
+        'questions',
+        form.questions.filter((question) => question.id !== questionId),
+      );
+      return;
+    }
+
+    updateMaterial(materialId, (material) => ({
+      ...material,
+      questions: material.questions.filter(
         (question) => question.id !== questionId,
       ),
     }));
   }
 
-  function addOption(
-    updateQuestion: (
-      updater: (question: TrainingQuestion) => TrainingQuestion,
-    ) => void,
-  ) {
-    updateQuestion((question) => {
-      if (question.type !== 'multiple_choice') return question;
-
-      return {
-        ...question,
-        options: [...question.options, ''],
-      };
-    });
-  }
-
-  function removeOption(
-    updateQuestion: (
-      updater: (question: TrainingQuestion) => TrainingQuestion,
-    ) => void,
-    optionIndex: number,
-  ) {
-    updateQuestion((question) => {
-      if (
-        question.type !== 'multiple_choice' ||
-        question.options.length <= MIN_OPTIONS
-      ) {
-        return question;
-      }
-
-      const options = question.options.filter(
-        (_, index) => index !== optionIndex,
-      );
-
-      const correctAnswer =
-        question.correctAnswer === optionIndex
-          ? -1
-          : question.correctAnswer > optionIndex
-            ? question.correctAnswer - 1
-            : question.correctAnswer;
-
-      return {
-        ...question,
-        options,
-        correctAnswer,
-      };
-    });
-  }
-
-  function changeQuestionType(
-    question: TrainingQuestion,
-    type: QuestionType,
-  ): TrainingQuestion {
-    if (question.type === type) return question;
-
-    return {
-      ...question,
-      type,
-      options:
-        type === 'true_false'
-          ? [...TRUE_FALSE_OPTIONS]
-          : Array.from({ length: MIN_OPTIONS }, () => ''),
-      correctAnswer: -1,
-    };
-  }
-
-  function handleFile(videoId: string, file?: File) {
+  function handleFile(materialId: string, file?: File) {
     if (!file) return;
 
-    if (!ALLOWED_VIDEO_TYPES.includes(file.type)) {
-      setError('Use an MP4, WebM, OGG, or MOV video file.');
+    const material = form.materials.find((item) => item.id === materialId);
+    if (!material) return;
+
+    const allowed = ACCEPTED_FILES[material.type];
+
+    if (!allowed.includes(file.type)) {
+      setError(`This file type is not supported for ${material.type}.`);
       return;
     }
 
-    if (file.size > MAX_VIDEO_SIZE_MB * 1024 * 1024) {
-      setError(`The video must be smaller than ${MAX_VIDEO_SIZE_MB} MB.`);
+    if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
+      setError(`File size must not exceed ${MAX_FILE_SIZE_MB} MB.`);
       return;
     }
 
     setError('');
 
-    updateVideo(videoId, (video) => ({
-      ...video,
+    updateMaterial(materialId, (current) => ({
+      ...current,
       file,
-      videoUrl: '',
-      sourceType: 'upload',
+      url: '',
     }));
   }
 
-  async function handlePublish(
-    event: React.FormEvent<HTMLFormElement>,
-  ) {
+  async function publishTraining(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
     setSuccess('');
 
-    const validationError = validateDraft(draft);
+    const validation = validateForm(form);
 
-    if (validationError) {
-      setError(validationError);
+    if (validation) {
+      setError(validation);
       return;
     }
 
     setBusy(true);
 
     try {
-      const videoPayload = [];
+      const materialPayload = [];
 
-      for (let index = 0; index < draft.videos.length; index += 1) {
-        const video = draft.videos[index];
-        let contentRef: string | null = null;
+      for (let index = 0; index < form.materials.length; index += 1) {
+        const material = form.materials[index];
+        let contentRef = material.url.trim();
 
-        if (video.sourceType === 'url' && video.videoUrl.trim()) {
-          contentRef = video.videoUrl.trim();
-        }
-
-        if (video.sourceType === 'upload' && video.file) {
+        if (material.file) {
           setUploadStatus(
-            `Uploading video ${index + 1} of ${draft.videos.length}…`,
+            `Uploading ${material.title} (${index + 1}/${form.materials.length})`,
           );
-
-          contentRef = await uploadTrainingVideo(video.file);
+          contentRef = await uploadMaterial(material.file);
         }
 
-        videoPayload.push({
-          title: video.title.trim() || `Video ${index + 1}`,
+        materialPayload.push({
+          title: material.title.trim(),
+          type: material.type,
           contentRef,
-          questions: video.questions.map(serializeQuestion),
+          questions: material.questions.map(serializeQuestion),
         });
       }
 
-      setUploadStatus('Publishing training…');
+      setUploadStatus('Publishing training...');
 
-      await apiClient.post(TRAINING_CREATE_ENDPOINT, getAppToken, {
-        name: draft.title.trim(),
-        title: draft.title.trim(),
-        category: draft.category.trim(),
-        slug: draft.slug.trim(),
+      await apiClient.post(API.createTraining, getAppToken, {
+        name: form.title.trim(),
+        title: form.title.trim(),
+        category: form.category.trim(),
+        slug: form.slug.trim(),
 
-        // Questions that are not attached to a video.
-        questions: draft.questions.map(serializeQuestion),
+        maxAttempts: form.maxAttempts,
+        passingMarks: form.passingMarks,
+        attemptUntil: form.attemptUntil,
 
-        // Video sections can have a null contentRef when no video is added.
-        videos: videoPayload,
+        employeeIds: form.employeeIds,
+
+        questions: form.questions.map(serializeQuestion),
+        materials: materialPayload,
+
+        // Retain a videos property for compatibility with the earlier
+        // training structure. Video materials are also present in materials.
+        videos: materialPayload.filter((item) => item.type === 'video'),
       });
 
       setSuccess('Training published successfully.');
-      window.setTimeout(() => navigate('/training'), 900);
-    } catch (publishError) {
+
+      window.setTimeout(() => {
+        navigate('/training');
+      }, 900);
+    } catch (err) {
       setError(
-        publishError instanceof Error
-          ? publishError.message
-          : 'Unable to publish this training. Please try again.',
+        err instanceof Error
+          ? err.message
+          : 'Unable to publish training.',
       );
     } finally {
       setBusy(false);
@@ -537,234 +626,500 @@ export function TrainingCreate() {
     <main className="training-builder">
       <PageHead
         title="Create Training"
-        subtitle="Create a training module with optional videos and interactive questions."
+        subtitle="Build, assign and schedule an interactive employee training module."
         actions={
           <button
             type="button"
             className="ax-btn ax-btn--secondary"
             onClick={() => navigate('/training')}
           >
-            Cancel
+            <ArrowLeft size={16} />
+            Back
           </button>
         }
       />
 
-      <form onSubmit={handlePublish} className="training-builder__form">
-        <section className="ax-card training-builder__panel">
-          <div className="training-builder__section-heading">
+      <form onSubmit={publishTraining} className="training-builder__form">
+        {/* SUMMARY */}
+        <div className="training-builder__overview">
+          <div className="training-builder__overview-item">
+            <span className="training-builder__overview-icon">
+              <BookOpen size={19} />
+            </span>
             <div>
-              <span className="training-builder__eyebrow">STEP 01</span>
-              <h2>Training information</h2>
-              <p>Start with the basic details of your learning module.</p>
+              <strong>{form.materials.length}</strong>
+              <span>Materials</span>
             </div>
-
-            <span className="training-builder__step-icon">01</span>
           </div>
 
-          <div className="training-builder__fields">
-            <label className="training-builder__field training-builder__field--full">
-              <span>Training title <b>*</b></span>
+          <div className="training-builder__overview-item">
+            <span className="training-builder__overview-icon">
+              <CheckCircle2 size={19} />
+            </span>
+            <div>
+              <strong>{questionCount}</strong>
+              <span>Questions</span>
+            </div>
+          </div>
+
+          <div className="training-builder__overview-item">
+            <span className="training-builder__overview-icon">
+              <Users size={19} />
+            </span>
+            <div>
+              <strong>{form.employeeIds.length}</strong>
+              <span>Assigned employees</span>
+            </div>
+          </div>
+        </div>
+
+        {/* BASIC INFORMATION */}
+        <SectionHeading
+          number="01"
+          title="Training information"
+          description="Give your training module a name and organise it."
+        />
+
+        <section className="training-builder__card">
+          <div className="training-builder__grid">
+            <Field label="Training title" required full>
               <input
-                className="ax-input"
-                value={draft.title}
+                className="training-builder__input"
+                value={form.title}
+                placeholder="e.g. Cybersecurity awareness training"
                 onChange={(event) => {
                   const title = event.target.value;
 
-                  setDraft((current) => ({
+                  setForm((current) => ({
                     ...current,
                     title,
-                    slug: slugManuallyEdited
-                      ? current.slug
-                      : slugify(title),
+                    slug: slugEdited ? current.slug : slugify(title),
                   }));
                 }}
-                placeholder="e.g. Recognising phishing emails"
-                required
               />
-            </label>
+            </Field>
 
-            <label className="training-builder__field">
-              <span>Category <b>*</b></span>
+            <Field label="Category" required>
               <input
-                className="ax-input"
-                value={draft.category}
+                className="training-builder__input"
+                value={form.category}
+                placeholder="e.g. Security awareness"
                 onChange={(event) =>
-                  updateTraining('category', event.target.value)
+                  updateForm('category', event.target.value)
                 }
-                placeholder="e.g. Phishing awareness"
-                required
               />
-            </label>
+            </Field>
 
-            <label className="training-builder__field">
-              <span>Module slug <b>*</b></span>
+            <Field label="Module slug" required>
               <input
-                className="ax-input"
-                value={draft.slug}
+                className="training-builder__input"
+                value={form.slug}
+                placeholder="cybersecurity-awareness"
                 onChange={(event) => {
-                  setSlugManuallyEdited(true);
-                  updateTraining('slug', slugify(event.target.value));
+                  setSlugEdited(true);
+                  updateForm('slug', slugify(event.target.value));
                 }}
-                placeholder="recognising-phishing-emails"
-                required
               />
-              <small>
-                Lowercase letters, numbers and hyphens only.
-              </small>
-            </label>
+              <small>Used in the training module URL.</small>
+            </Field>
           </div>
         </section>
 
-        <section className="training-builder__content-heading">
-          <div>
-            <span className="training-builder__eyebrow">STEP 02</span>
-            <h2>Standalone questions</h2>
-            <p>
-              Add questions that are not attached to any video. This section
-              is optional.
-            </p>
-          </div>
+        {/* ATTEMPT SETTINGS */}
+        <SectionHeading
+          number="02"
+          title="Attempt settings"
+          description="Set the passing score, attempt limit, and completion deadline."
+        />
 
-          <span className="training-builder__count">
-            {draft.questions.length} questions
-          </span>
+        <section className="training-builder__card">
+          <div className="training-builder__grid training-builder__grid--three">
+            <Field
+              label="Maximum attempts"
+              required
+              hint="Number of times an employee can attempt the training."
+            >
+              <div className="training-builder__number-control">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateForm(
+                      'maxAttempts',
+                      Math.max(1, form.maxAttempts - 1),
+                    )
+                  }
+                  disabled={form.maxAttempts <= 1}
+                >
+                  −
+                </button>
+
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={form.maxAttempts}
+                  onChange={(event) =>
+                    updateForm(
+                      'maxAttempts',
+                      Math.max(1, Number(event.target.value)),
+                    )
+                  }
+                />
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateForm('maxAttempts', form.maxAttempts + 1)
+                  }
+                >
+                  +
+                </button>
+              </div>
+            </Field>
+
+            <Field
+              label="Passing marks"
+              required
+              hint="Minimum quiz score required to pass (0–100%)."
+            >
+              <div className="training-builder__number-control">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateForm('passingMarks', Math.max(0, form.passingMarks - 1))
+                  }
+                  disabled={form.passingMarks <= 0}
+                  aria-label="Decrease passing marks"
+                >
+                  −
+                </button>
+
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  step={1}
+                  value={form.passingMarks}
+                  aria-label="Passing marks percentage"
+                  onChange={(event) => {
+                    const value = event.target.valueAsNumber;
+                    updateForm(
+                      'passingMarks',
+                      Number.isNaN(value) ? 0 : Math.min(100, Math.max(0, value)),
+                    );
+                  }}
+                />
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateForm('passingMarks', Math.min(100, form.passingMarks + 1))
+                  }
+                  disabled={form.passingMarks >= 100}
+                  aria-label="Increase passing marks"
+                >
+                  +
+                </button>
+              </div>
+            </Field>
+
+            <Field
+              label="Attempt until"
+              required
+              hint="Employees must complete the training before this date."
+            >
+              <div className="training-builder__date-input">
+                <CalendarDays size={18} />
+                <input
+                  type="date"
+                  min={todayISO()}
+                  value={form.attemptUntil}
+                  onChange={(event) =>
+                    updateForm('attemptUntil', event.target.value)
+                  }
+                />
+              </div>
+            </Field>
+          </div>
         </section>
 
-        {draft.questions.map((question, index) => (
-          <QuestionEditor
-            key={question.id}
-            question={question}
-            questionIndex={index}
-            disabled={busy}
-            onChange={(updater) =>
-              updateStandaloneQuestion(question.id, updater)
-            }
-            onRemove={() => removeStandaloneQuestion(question.id)}
-            onTypeChange={(type) =>
-              updateStandaloneQuestion(question.id, (current) =>
-                changeQuestionType(current, type),
-              )
-            }
-            onAddOption={(updater) => addOption(updater)}
-            onRemoveOption={(updater, optionIndex) =>
-              removeOption(updater, optionIndex)
-            }
-          />
-        ))}
+        {/* EMPLOYEE ASSIGNMENT */}
+        <SectionHeading
+          number="03"
+          title="Assign employees"
+          description="Choose which employees should receive this training."
+        />
 
-        <div className="training-builder__add-actions">
+        <section className="training-builder__card">
+          <div className="training-builder__employee-top">
+            <div>
+              <h3>Select employees</h3>
+              <p>Search and select multiple employees.</p>
+            </div>
+
+            <span className="training-builder__selected-count">
+              {form.employeeIds.length} selected
+            </span>
+          </div>
+
+          <div className="training-builder__employee-picker">
+            <div className="training-builder__employee-search">
+              <Search size={18} />
+
+              <input
+                value={employeeSearch}
+                placeholder="Search by employee name, email or department..."
+                onFocus={() => setEmployeeDropdownOpen(true)}
+                onChange={(event) => {
+                  setEmployeeSearch(event.target.value);
+                  setEmployeeDropdownOpen(true);
+                }}
+              />
+
+              <button
+                type="button"
+                onClick={() =>
+                  setEmployeeDropdownOpen((current) => !current)
+                }
+              >
+                <ChevronDown size={17} />
+              </button>
+            </div>
+
+            {employeeDropdownOpen && (
+              <div className="training-builder__employee-dropdown">
+                {employeeLoading ? (
+                  <div className="training-builder__empty">
+                    <Loader2 className="training-builder__spin" size={20} />
+                    Loading employees...
+                  </div>
+                ) : employeeError ? (
+                  <div className="training-builder__empty training-builder__empty--error">
+                    {employeeError}
+                  </div>
+                ) : filteredEmployees.length === 0 ? (
+                  <div className="training-builder__empty">
+                    No matching employees found.
+                  </div>
+                ) : (
+                  filteredEmployees.map((employee) => (
+                    <button
+                      type="button"
+                      className="training-builder__employee-option"
+                      key={employee.id}
+                      onClick={() => addEmployee(employee)}
+                    >
+                      <Avatar employee={employee} />
+
+                      <span>
+                        <strong>{employee.name}</strong>
+                        <small>
+                          {employee.email}
+                          {employee.department
+                            ? ` · ${employee.department}`
+                            : ''}
+                        </small>
+                      </span>
+
+                      <Plus size={17} />
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="training-builder__selected-employees">
+            <div className="training-builder__selected-heading">
+              <strong>Assigned employees</strong>
+              <span>{selectedEmployees.length}</span>
+            </div>
+
+            {selectedEmployees.length === 0 ? (
+              <div className="training-builder__employee-empty">
+                <Users size={23} />
+                <strong>No employees selected</strong>
+                <span>Selected employees will appear here.</span>
+              </div>
+            ) : (
+              <div className="training-builder__employee-list">
+                {selectedEmployees.map((employee) => (
+                  <div
+                    className="training-builder__employee-chip"
+                    key={employee.id}
+                  >
+                    <Avatar employee={employee} />
+
+                    <span>
+                      <strong>{employee.name}</strong>
+                      <small>{employee.email}</small>
+                    </span>
+
+                    <button
+                      type="button"
+                      aria-label={`Remove ${employee.name}`}
+                      onClick={() => removeEmployee(employee.id)}
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* MATERIALS */}
+        <SectionHeading
+          number="04"
+          title="Training materials"
+          description="Add videos, PDF documents and images in any combination."
+        />
+
+        <div className="training-builder__material-actions">
           <button
             type="button"
-            className="training-builder__add-question"
-            onClick={() => addStandaloneQuestion('multiple_choice')}
+            onClick={() => addMaterial('video')}
             disabled={busy}
           >
-            <span>+</span> Add multiple-choice question
+            <FileVideo size={19} />
+            <span>
+              <strong>Add video</strong>
+              <small>MP4, WebM, MOV</small>
+            </span>
+            <Plus size={17} />
           </button>
 
           <button
             type="button"
-            className="training-builder__add-question"
-            onClick={() => addStandaloneQuestion('true_false')}
+            onClick={() => addMaterial('pdf')}
             disabled={busy}
           >
-            <span>+</span> Add True / False question
+            <FileText size={19} />
+            <span>
+              <strong>Add PDF</strong>
+              <small>PDF documents</small>
+            </span>
+            <Plus size={17} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => addMaterial('image')}
+            disabled={busy}
+          >
+            <ImagePlus size={19} />
+            <span>
+              <strong>Add image</strong>
+              <small>PNG, JPG, WebP</small>
+            </span>
+            <Plus size={17} />
           </button>
         </div>
 
-        <section className="training-builder__content-heading">
-          <div>
-            <span className="training-builder__eyebrow">STEP 03</span>
-            <h2>Video sections</h2>
-            <p>
-              Videos are optional. You can add questions to a section without
-              uploading or linking a video.
-            </p>
-          </div>
-
-          <div className="training-builder__stats">
-            <span>{draft.videos.length} videos</span>
+        {form.materials.length === 0 && (
+          <div className="training-builder__empty-material">
+            <UploadCloud size={30} />
+            <strong>No training materials yet</strong>
             <span>
-              {draft.videos.reduce(
-                (total, video) => total + video.questions.length,
-                0,
-              )}{' '}
-              video questions
+              Add a video, PDF or image. You can also create a question-only
+              training.
             </span>
           </div>
-        </section>
+        )}
 
-        {draft.videos.map((video, videoIndex) => (
-          <VideoEditor
-            key={video.id}
-            video={video}
-            videoIndex={videoIndex}
+        {form.materials.map((material, index) => (
+          <MaterialEditor
+            key={material.id}
+            material={material}
+            index={index}
             disabled={busy}
-            onChange={(updater) => updateVideo(video.id, updater)}
-            onRemove={() => removeVideo(video.id)}
-            onFile={(file) => handleFile(video.id, file)}
-            onAddQuestion={(type) => addVideoQuestion(video.id, type)}
+            onChange={(updater) =>
+              updateMaterial(material.id, updater)
+            }
+            onFile={(file) => handleFile(material.id, file)}
+            onRemove={() => removeMaterial(material.id)}
+            onAddQuestion={(type) =>
+              addQuestion(material.id, type)
+            }
             onUpdateQuestion={(questionId, updater) =>
-              updateVideoQuestion(video.id, questionId, updater)
+              updateQuestion(questionId, updater, material.id)
             }
             onRemoveQuestion={(questionId) =>
-              removeVideoQuestion(video.id, questionId)
-            }
-            onTypeChange={(questionId, type) =>
-              updateVideoQuestion(video.id, questionId, (current) =>
-                changeQuestionType(current, type),
-              )
+              removeQuestion(questionId, material.id)
             }
           />
         ))}
 
-        <button
-          type="button"
-          className="training-builder__add-video"
-          onClick={addVideo}
-          disabled={busy}
-        >
-          <span className="training-builder__add-icon">+</span>
-          <span>
-            <strong>
-              {draft.videos.length ? 'Add another video section' : 'Add video section'}
-            </strong>
-            <small>
-              You can add questions to this section even without a video.
-            </small>
-          </span>
-        </button>
+        {/* STANDALONE QUESTIONS */}
+        <SectionHeading
+          number="05"
+          title="Training questions"
+          description="Add questions that employees must answer during the training."
+        />
 
-        {error && (
-          <div
-            className="training-builder__alert training-builder__alert--error"
-            role="alert"
+        <div className="training-builder__question-actions">
+          <button
+            type="button"
+            onClick={() => addQuestion(undefined, 'multiple_choice')}
+            disabled={busy}
           >
+            <Plus size={17} />
+            Add multiple choice
+          </button>
+
+          <button
+            type="button"
+            onClick={() => addQuestion(undefined, 'true_false')}
+            disabled={busy}
+          >
+            <Plus size={17} />
+            Add True / False
+          </button>
+        </div>
+
+        {form.questions.map((question, index) => (
+          <QuestionEditor
+            key={question.id}
+            question={question}
+            index={index}
+            disabled={busy}
+            onChange={(updater) =>
+              updateQuestion(question.id, updater)
+            }
+            onRemove={() => removeQuestion(question.id)}
+          />
+        ))}
+
+        {/* ALERTS */}
+        {error && (
+          <div className="training-builder__alert training-builder__alert--error">
+            <X size={18} />
             {error}
           </div>
         )}
 
         {success && (
-          <div
-            className="training-builder__alert training-builder__alert--success"
-            role="status"
-          >
+          <div className="training-builder__alert training-builder__alert--success">
+            <CheckCircle2 size={18} />
             {success}
           </div>
         )}
 
+        {/* FOOTER */}
         <footer className="training-builder__footer">
-          <div className="training-builder__footer-copy">
+          <div>
             <strong>Ready to publish?</strong>
             <span>
-              {draft.videos.length} video sections · {questionCount} questions
+              {form.materials.length} materials · {questionCount} questions ·{' '}
+              {form.employeeIds.length} employees
             </span>
           </div>
 
           <div className="training-builder__footer-actions">
             <button
               type="button"
-              className="ax-btn ax-btn--secondary"
+              className="training-builder__cancel"
               onClick={() => navigate('/training')}
               disabled={busy}
             >
@@ -773,13 +1128,20 @@ export function TrainingCreate() {
 
             <button
               type="submit"
-              className={`ax-btn ax-btn--primary ax-btn--lg${busy ? ' is-loading' : ''}`}
+              className="training-builder__publish"
               disabled={busy}
             >
-              <span className="ax-btn__spinner" aria-hidden="true" />
-              <span className="ax-btn__label">
-                {busy ? uploadStatus || 'Publishing…' : 'Publish Training'}
-              </span>
+              {busy ? (
+                <>
+                  <Loader2 className="training-builder__spin" size={17} />
+                  {uploadStatus || 'Publishing...'}
+                </>
+              ) : (
+                <>
+                  Publish training
+                  <ArrowUpRight size={17} />
+                </>
+              )}
             </button>
           </div>
         </footer>
@@ -788,68 +1150,373 @@ export function TrainingCreate() {
   );
 }
 
-function QuestionEditor({
-  question,
-  questionIndex,
-  disabled,
-  onChange,
-  onRemove,
-  onTypeChange,
-  onAddOption,
-  onRemoveOption,
+/* =========================================================
+   REUSABLE COMPONENTS
+========================================================= */
+
+function SectionHeading({
+  number,
+  title,
+  description,
 }: {
-  question: TrainingQuestion;
-  questionIndex: number;
-  disabled: boolean;
-  onChange: (
-    updater: (question: TrainingQuestion) => TrainingQuestion,
-  ) => void;
-  onRemove: () => void;
-  onTypeChange: (type: QuestionType) => void;
-  onAddOption: (
-    updater: (question: TrainingQuestion) => TrainingQuestion,
-  ) => void;
-  onRemoveOption: (
-    updater: (question: TrainingQuestion) => TrainingQuestion,
-    index: number,
-  ) => void;
+  number: string;
+  title: string;
+  description: string;
 }) {
-  const isTrueFalse = question.type === 'true_false';
+  return (
+    <div className="training-builder__section-heading">
+      <span>{number}</span>
+      <div>
+        <h2>{title}</h2>
+        <p>{description}</p>
+      </div>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  required,
+  hint,
+  full,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  hint?: string;
+  full?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <label
+      className={`training-builder__field${full ? ' training-builder__field--full' : ''}`}
+    >
+      <span>
+        {label} {required && <b>*</b>}
+      </span>
+      {children}
+      {hint && <small>{hint}</small>}
+    </label>
+  );
+}
+
+function Avatar({ employee }: { employee: Employee }) {
+  if (employee.avatar) {
+    return (
+      <img
+        className="training-builder__avatar"
+        src={employee.avatar}
+        alt=""
+      />
+    );
+  }
+
+  const initials = employee.name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase();
 
   return (
-    <article className="training-builder__question">
-      <div className="training-builder__question-header">
-        <strong>Question {questionIndex + 1}</strong>
+    <span className="training-builder__avatar training-builder__avatar--initials">
+      {initials || 'E'}
+    </span>
+  );
+}
+
+function serializeQuestion(question: Question) {
+  return {
+    type: question.type,
+    question: question.prompt.trim(),
+    options: question.options.map((option) => option.trim()),
+    correctAnswer: question.correctAnswer,
+    correctAnswerText: question.options[question.correctAnswer],
+  };
+}
+
+/* =========================================================
+   MATERIAL EDITOR
+========================================================= */
+
+function MaterialEditor({
+  material,
+  index,
+  disabled,
+  onChange,
+  onFile,
+  onRemove,
+  onAddQuestion,
+  onUpdateQuestion,
+  onRemoveQuestion,
+}: {
+  material: Material;
+  index: number;
+  disabled: boolean;
+  onChange: (updater: (material: Material) => Material) => void;
+  onFile: (file?: File) => void;
+  onRemove: () => void;
+  onAddQuestion: (type: QuestionType) => void;
+  onUpdateQuestion: (
+    id: string,
+    updater: (question: Question) => Question,
+  ) => void;
+  onRemoveQuestion: (id: string) => void;
+}) {
+  const [preview, setPreview] = useState('');
+
+  useEffect(() => {
+    if (!material.file) {
+      setPreview('');
+      return;
+    }
+
+    const url = URL.createObjectURL(material.file);
+    setPreview(url);
+
+    return () => URL.revokeObjectURL(url);
+  }, [material.file]);
+
+  const Icon =
+    material.type === 'video'
+      ? FileVideo
+      : material.type === 'pdf'
+        ? FileText
+        : FileImage;
+
+  return (
+    <section className="training-builder__material">
+      <header className="training-builder__material-header">
+        <div>
+          <span className={`training-builder__material-icon training-builder__material-icon--${material.type}`}>
+            <Icon size={20} />
+          </span>
+
+          <div>
+            <span>CONTENT {String(index + 1).padStart(2, '0')}</span>
+            <h3>
+              {material.type === 'video'
+                ? 'Video material'
+                : material.type === 'pdf'
+                  ? 'PDF document'
+                  : 'Image material'}
+            </h3>
+          </div>
+        </div>
 
         <button
           type="button"
-          className="training-builder__text-button"
+          className="training-builder__remove"
           onClick={onRemove}
           disabled={disabled}
         >
+          <Trash2 size={16} />
           Remove
         </button>
-      </div>
+      </header>
 
-      <label className="training-builder__field">
-        <span>Question type <b>*</b></span>
+      <div className="training-builder__material-body">
+        <Field label="Material title" required>
+          <input
+            className="training-builder__input"
+            value={material.title}
+            onChange={(event) =>
+              onChange((current) => ({
+                ...current,
+                title: event.target.value,
+              }))
+            }
+            placeholder="e.g. Introduction to cybersecurity"
+            disabled={disabled}
+          />
+        </Field>
+
+        <label className="training-builder__dropzone">
+          <input
+            type="file"
+            accept={
+              material.type === 'video'
+                ? 'video/*'
+                : material.type === 'pdf'
+                  ? '.pdf,application/pdf'
+                  : 'image/png,image/jpeg,image/webp,image/gif'
+            }
+            onChange={(event) => onFile(event.target.files?.[0])}
+            disabled={disabled}
+          />
+
+          <span className="training-builder__dropzone-icon">
+            <UploadCloud size={25} />
+          </span>
+
+          <strong>
+            {material.file
+              ? material.file.name
+              : `Choose ${material.type === 'pdf' ? 'PDF' : material.type} file`}
+          </strong>
+
+          <small>
+            {material.file
+              ? `${(material.file.size / (1024 * 1024)).toFixed(2)} MB`
+              : 'Click to browse and select a file'}
+          </small>
+
+          <em>Browse files</em>
+        </label>
+
+        {preview && material.type === 'image' && (
+          <img
+            className="training-builder__image-preview"
+            src={preview}
+            alt="Selected material preview"
+          />
+        )}
+
+        {preview && material.type === 'video' && (
+          <video
+            className="training-builder__video-preview"
+            src={preview}
+            controls
+          />
+        )}
+
+        {material.file && material.type === 'pdf' && (
+          <div className="training-builder__file-preview">
+            <FileText size={23} />
+            <span>
+              <strong>{material.file.name}</strong>
+              <small>PDF document selected</small>
+            </span>
+            <CheckCircle2 size={19} />
+          </div>
+        )}
+
+        <div className="training-builder__material-questions">
+          <div className="training-builder__material-question-heading">
+            <div>
+              <h4>Questions for this material</h4>
+              <p>Optional knowledge checks related to this content.</p>
+            </div>
+            <span>{material.questions.length}</span>
+          </div>
+
+          <div className="training-builder__question-actions">
+            <button
+              type="button"
+              onClick={() => onAddQuestion('multiple_choice')}
+              disabled={disabled}
+            >
+              <Plus size={16} /> Multiple choice
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onAddQuestion('true_false')}
+              disabled={disabled}
+            >
+              <Plus size={16} /> True / False
+            </button>
+          </div>
+
+          {material.questions.map((question, questionIndex) => (
+            <QuestionEditor
+              key={question.id}
+              question={question}
+              index={questionIndex}
+              disabled={disabled}
+              onChange={(updater) =>
+                onUpdateQuestion(question.id, updater)
+              }
+              onRemove={() => onRemoveQuestion(question.id)}
+            />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* =========================================================
+   QUESTION EDITOR
+========================================================= */
+
+function QuestionEditor({
+  question,
+  index,
+  disabled,
+  onChange,
+  onRemove,
+}: {
+  question: Question;
+  index: number;
+  disabled: boolean;
+  onChange: (updater: (question: Question) => Question) => void;
+  onRemove: () => void;
+}) {
+  const isTrueFalse = question.type === 'true_false';
+
+  function changeType(type: QuestionType) {
+    onChange((current) => ({
+      ...current,
+      type,
+      options:
+        type === 'true_false'
+          ? ['True', 'False']
+          : Array.from({ length: MIN_OPTIONS }, () => ''),
+      correctAnswer: -1,
+    }));
+  }
+
+  function removeOption(optionIndex: number) {
+    onChange((current) => {
+      if (current.options.length <= MIN_OPTIONS) return current;
+
+      const options = current.options.filter(
+        (_, index) => index !== optionIndex,
+      );
+
+      let correctAnswer = current.correctAnswer;
+
+      if (correctAnswer === optionIndex) correctAnswer = -1;
+      else if (correctAnswer > optionIndex) correctAnswer -= 1;
+
+      return { ...current, options, correctAnswer };
+    });
+  }
+
+  return (
+    <article className="training-builder__question">
+      <header>
+        <strong>Question {index + 1}</strong>
+
+        <button
+          type="button"
+          onClick={onRemove}
+          disabled={disabled}
+          aria-label="Remove question"
+        >
+          <Trash2 size={15} />
+        </button>
+      </header>
+
+      <Field label="Question type" required>
         <select
-          className="ax-select"
+          className="training-builder__input"
           value={question.type}
           onChange={(event) =>
-            onTypeChange(event.target.value as QuestionType)
+            changeType(event.target.value as QuestionType)
           }
           disabled={disabled}
         >
           <option value="multiple_choice">Multiple choice</option>
           <option value="true_false">True / False</option>
         </select>
-      </label>
+      </Field>
 
-      <label className="training-builder__field">
-        <span>Question <b>*</b></span>
+      <Field label="Question" required>
         <textarea
-          className="ax-input training-builder__textarea"
+          className="training-builder__input training-builder__textarea"
           rows={2}
           value={question.prompt}
           onChange={(event) =>
@@ -858,67 +1525,61 @@ function QuestionEditor({
               prompt: event.target.value,
             }))
           }
-          placeholder="Enter your question..."
+          placeholder="Write your question..."
           disabled={disabled}
         />
-      </label>
+      </Field>
 
-      <div className="training-builder__options-heading">
-        <span>Answer options <b>*</b></span>
-        <small>
+      <div className="training-builder__answer-heading">
+        <strong>Answer options</strong>
+        <span>
           {isTrueFalse
-            ? 'Fixed True / False options'
-            : `${question.options.length} options · Minimum 6`}
-        </small>
+            ? 'True / False'
+            : `${question.options.length} options`}
+        </span>
       </div>
 
       <div className="training-builder__options">
-        {question.options.map((option, index) => (
-          <div
-            className="training-builder__option"
-            key={`${question.id}-option-${index}`}
-          >
-            <span className="training-builder__option-letter">
+        {question.options.map((option, optionIndex) => (
+          <div className="training-builder__option" key={optionIndex}>
+            <span>
               {isTrueFalse
                 ? option
-                : String.fromCharCode(65 + index)}
+                : String.fromCharCode(65 + optionIndex)}
             </span>
 
             {isTrueFalse ? (
-              <div className="training-builder__fixed-option">
+              <div className="training-builder__fixed-answer">
                 {option}
               </div>
             ) : (
-              <>
-                <input
-                  className="ax-input"
-                  value={option}
-                  onChange={(event) =>
-                    onChange((current) => ({
-                      ...current,
-                      options: current.options.map((value, optionIndex) =>
-                        optionIndex === index
-                          ? event.target.value
-                          : value,
-                      ),
-                    }))
-                  }
-                  placeholder={`Option ${index + 1}`}
-                  disabled={disabled}
-                />
+              <input
+                className="training-builder__input"
+                value={option}
+                onChange={(event) =>
+                  onChange((current) => ({
+                    ...current,
+                    options: current.options.map((value, index) =>
+                      index === optionIndex
+                        ? event.target.value
+                        : value,
+                    ),
+                  }))
+                }
+                placeholder={`Option ${optionIndex + 1}`}
+                disabled={disabled}
+              />
+            )}
 
-                {question.options.length > MIN_OPTIONS && (
-                  <button
-                    type="button"
-                    className="training-builder__option-remove"
-                    aria-label={`Remove option ${index + 1}`}
-                    onClick={() => onRemoveOption(onChange, index)}
-                    disabled={disabled}
-                  >
-                    ×
-                  </button>
-                )}
-              </>
+            {!isTrueFalse && question.options.length > MIN_OPTIONS && (
+              <button
+                type="button"
+                onClick={() => removeOption(optionIndex)}
+                disabled={disabled}
+                aria-label="Remove option"
+              >
+                <X size={15} />
+              </button>
             )}
           </div>
         ))}
@@ -927,19 +1588,27 @@ function QuestionEditor({
       {!isTrueFalse && (
         <button
           type="button"
-          className="training-builder__text-button training-builder__add-option"
-          onClick={() => onAddOption(onChange)}
+          className="training-builder__add-option"
+          onClick={() =>
+            onChange((current) => ({
+              ...current,
+              options: [...current.options, ''],
+            }))
+          }
           disabled={disabled}
         >
-          + Add another option
+          <Plus size={15} /> Add another option
         </button>
       )}
 
-      <label className="training-builder__field training-builder__answer">
-        <span>Correct answer <b>*</b></span>
+      <Field label="Correct answer" required>
         <select
-          className="ax-select"
-          value={question.correctAnswer < 0 ? '' : question.correctAnswer}
+          className="training-builder__input"
+          value={
+            question.correctAnswer < 0
+              ? ''
+              : question.correctAnswer
+          }
           onChange={(event) =>
             onChange((current) => ({
               ...current,
@@ -951,260 +1620,25 @@ function QuestionEditor({
           }
           disabled={disabled}
         >
-          <option value="">Select the correct answer</option>
-          {question.options.map((option, index) => (
-            <option key={index} value={index}>
+          <option value="">Choose correct answer</option>
+
+          {question.options.map((option, optionIndex) => (
+            <option key={optionIndex} value={optionIndex}>
               {isTrueFalse
                 ? option
-                : `${String.fromCharCode(65 + index)} — ${option.trim() || `Option ${index + 1}`}`}
+                : `${String.fromCharCode(65 + optionIndex)} — ${option || `Option ${optionIndex + 1}`}`}
             </option>
           ))}
         </select>
-      </label>
+      </Field>
+
+      {question.correctAnswer >= 0 && (
+        <div className="training-builder__correct-indicator">
+          <Check size={15} />
+          Correct answer selected
+        </div>
+      )}
     </article>
-  );
-}
-
-function VideoEditor({
-  video,
-  videoIndex,
-  disabled,
-  onChange,
-  onRemove,
-  onFile,
-  onAddQuestion,
-  onUpdateQuestion,
-  onRemoveQuestion,
-  onTypeChange,
-}: {
-  video: TrainingVideoSection;
-  videoIndex: number;
-  disabled: boolean;
-  onChange: (
-    updater: (video: TrainingVideoSection) => TrainingVideoSection,
-  ) => void;
-  onRemove: () => void;
-  onFile: (file?: File) => void;
-  onAddQuestion: (type: QuestionType) => void;
-  onUpdateQuestion: (
-    questionId: string,
-    updater: (question: TrainingQuestion) => TrainingQuestion,
-  ) => void;
-  onRemoveQuestion: (questionId: string) => void;
-  onTypeChange: (questionId: string, type: QuestionType) => void;
-}) {
-  const [previewUrl, setPreviewUrl] = useState('');
-
-  useEffect(() => {
-    if (!video.file) {
-      setPreviewUrl('');
-      return;
-    }
-
-    const url = URL.createObjectURL(video.file);
-    setPreviewUrl(url);
-
-    return () => URL.revokeObjectURL(url);
-  }, [video.file]);
-
-  return (
-    <section className="ax-card training-builder__video">
-      <header className="training-builder__video-header">
-        <div className="training-builder__video-title">
-          <span className="training-builder__video-number">
-            {String(videoIndex + 1).padStart(2, '0')}
-          </span>
-
-          <div>
-            <span className="training-builder__eyebrow">VIDEO SECTION</span>
-            <h3>Video {videoIndex + 1}</h3>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          className="ax-btn ax-btn--ghost ax-btn--sm training-builder__remove"
-          onClick={onRemove}
-          disabled={disabled}
-        >
-          Remove section
-        </button>
-      </header>
-
-      <div className="training-builder__video-body">
-        <label className="training-builder__field">
-          <span>Video section title <small>(optional)</small></span>
-          <input
-            className="ax-input"
-            value={video.title}
-            onChange={(event) =>
-              onChange((current) => ({
-                ...current,
-                title: event.target.value,
-              }))
-            }
-            placeholder={`e.g. Introduction to ${videoIndex + 1}`}
-            disabled={disabled}
-          />
-        </label>
-
-        <label className="training-builder__field">
-          <span>Video source</span>
-          <select
-            className="ax-select"
-            value={video.sourceType}
-            onChange={(event) => {
-              const sourceType = event.target.value as VideoSource;
-
-              onChange((current) => ({
-                ...current,
-                sourceType,
-                file: sourceType === 'upload' ? current.file : null,
-                videoUrl: sourceType === 'url' ? current.videoUrl : '',
-              }));
-            }}
-            disabled={disabled}
-          >
-            <option value="none">No video — questions only</option>
-            <option value="upload">Upload a video</option>
-            <option value="url">Use a video URL</option>
-          </select>
-          <small>
-            Adding a video is optional. You can create a question-only section.
-          </small>
-        </label>
-
-        {video.sourceType === 'upload' && (
-          <div className="training-builder__upload">
-            <label className="training-builder__dropzone">
-              <input
-                type="file"
-                accept="video/mp4,video/webm,video/ogg,video/quicktime"
-                onChange={(event) => onFile(event.target.files?.[0])}
-                disabled={disabled}
-              />
-
-              <span className="training-builder__upload-icon">↑</span>
-              <strong>
-                {video.file ? video.file.name : 'Choose a video file'}
-              </strong>
-              <span>
-                {video.file
-                  ? `${(video.file.size / (1024 * 1024)).toFixed(1)} MB`
-                  : 'MP4, WebM, OGG or MOV · Max 500 MB'}
-              </span>
-              <em>Browse files</em>
-            </label>
-
-            {previewUrl && (
-              <video
-                className="training-builder__preview"
-                src={previewUrl}
-                controls
-                preload="metadata"
-              >
-                Your browser does not support video playback.
-              </video>
-            )}
-          </div>
-        )}
-
-        {video.sourceType === 'url' && (
-          <label className="training-builder__field">
-            <span>Video reference URL</span>
-            <input
-              className="ax-input"
-              type="url"
-              value={video.videoUrl}
-              onChange={(event) =>
-                onChange((current) => ({
-                  ...current,
-                  videoUrl: event.target.value,
-                }))
-              }
-              placeholder="https://www.youtube.com/watch?v=..."
-              disabled={disabled}
-            />
-            <small>
-              Paste a publicly accessible YouTube, Vimeo or direct video URL.
-            </small>
-          </label>
-        )}
-
-        <div className="training-builder__questions-heading">
-          <div>
-            <span className="training-builder__eyebrow">KNOWLEDGE CHECK</span>
-            <h4>Questions for this video</h4>
-          </div>
-
-          <span className="training-builder__count">
-            {video.questions.length} questions
-          </span>
-        </div>
-
-        {video.questions.map((question, index) => (
-          <QuestionEditor
-            key={question.id}
-            question={question}
-            questionIndex={index}
-            disabled={disabled}
-            onChange={(updater) =>
-              onUpdateQuestion(question.id, updater)
-            }
-            onRemove={() => onRemoveQuestion(question.id)}
-            onTypeChange={(type) => onTypeChange(question.id, type)}
-            onAddOption={(updater) =>
-              updater((current) => ({
-                ...current,
-                options: [...current.options, ''],
-              }))
-            }
-            onRemoveOption={(updater, optionIndex) =>
-              updater((current) => {
-                if (current.options.length <= MIN_OPTIONS) return current;
-
-                const options = current.options.filter(
-                  (_, option) => option !== optionIndex,
-                );
-
-                const correctAnswer =
-                  current.correctAnswer === optionIndex
-                    ? -1
-                    : current.correctAnswer > optionIndex
-                      ? current.correctAnswer - 1
-                      : current.correctAnswer;
-
-                return {
-                  ...current,
-                  options,
-                  correctAnswer,
-                };
-              })
-            }
-          />
-        ))}
-
-        <div className="training-builder__add-actions">
-          <button
-            type="button"
-            className="training-builder__add-question"
-            onClick={() => onAddQuestion('multiple_choice')}
-            disabled={disabled}
-          >
-            <span>+</span> Add multiple-choice question
-          </button>
-
-          <button
-            type="button"
-            className="training-builder__add-question"
-            onClick={() => onAddQuestion('true_false')}
-            disabled={disabled}
-          >
-            <span>+</span> Add True / False question
-          </button>
-        </div>
-      </div>
-    </section>
   );
 }
 
