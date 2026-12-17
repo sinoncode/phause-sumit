@@ -2,72 +2,72 @@ import { useState } from 'react';
 import './KnowledgeBaseDropdown.css';
 
 const ARTICLES = [
-  {
-    title: 'Email Allowlisting',
-    description: 'Setup email allowlisting',
-    icon: 'https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/mail-stacked.svg',
-    url: '#',
+   {
+    title: "Organisation & Delivery Readiness",
+    description: "Prepare your organisation, verify domain ownership and delivery readiness.",
+    icon: "https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/mail-stacked.svg",
+    url: "https://phause.webandappdevelopmenttech.com/knowledge-base/prepare-your-organisation",
   },
   {
-    title: 'Direct Email Injection',
-    description: 'Bypass the need for allowlisting',
-    icon: 'https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/icon-mailbox.svg',
-    url: '#',
+    title: "Direct Email Injection",
+    description: "Learn how direct email injection works and how to configure it.",
+    icon: "https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/icon-mailbox.svg",
+    url: null,
   },
   {
-    title: 'Phishing Emails',
-    description: 'Phishing email deep-dive',
-    icon: 'https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/library.svg',
-    url: '#',
+    title: "Phishing Emails",
+    description: "Browse, preview, create and manage phishing email templates.",
+    icon: "https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/library.svg",
+    url: "https://phause.webandappdevelopmenttech.com/knowledge-base/work-with-phishing-templates",
   },
   {
-    title: 'Campaign Setup',
-    description: 'Campaign setup walkthrough',
-    icon: 'https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/clipboard-text-edit.svg',
-    url: '#',
+    title: "Campaign Setup",
+    description: "Learn how to create, configure and schedule campaigns.",
+    icon: "https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/clipboard-text-edit.svg",
+    url: "https://phause.webandappdevelopmenttech.com/knowledge-base/create-a-campaign",
   },
   {
-    title: 'Employee Lists',
-    description: 'Seamlessly upload employee info',
-    icon: 'https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/people-team.svg',
-    url: '#',
+    title: "Employee Lists",
+    description: "Add, edit, deactivate and bulk-import employees.",
+    icon: "https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/people-team.svg",
+    url: "https://phause.webandappdevelopmenttech.com/knowledge-base/manage-employees",
   },
   {
-    title: 'Single Sign-On',
-    description: 'Integrate with your auth provider',
-    icon: 'https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/scan-person.svg',
-    url: '#',
+    title: "Single Sign-On",
+    description: "Learn how to integrate Phause with your authentication provider.",
+    icon: "https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/scan-person.svg",
+    url: null,
   },
   {
-    title: 'White-Labelling',
-    description: 'Use your own branding & domain',
-    icon: 'https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/people-home.svg',
-    url: '#',
+    title: "White-Labelling",
+    description: "Configure custom branding and domain settings.",
+    icon: "https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/people-home.svg",
+    url: null,
   },
   {
-    title: 'Breach Monitoring',
-    description: 'Run daily breach scans',
-    icon: 'https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/person-available.svg',
-    url: '#',
+    title: "Breach Monitoring",
+    description: "Understand breach monitoring, scans and security alerts.",
+    icon: "https://d3p8e1mvy30w84.cloudfront.net/XtreamV2/assets/images/svgs/person-available.svg",
+    url: null,
   },
 ];
 
 const QUICK_LINKS = [
   {
     label: 'Platform Pricing',
-    url: '#',
+    url: 'https://phause.webandappdevelopmenttech.com/subscription',
   },
   {
     label: 'Platform Status',
-    url: '#',
+    url: 'https://phause.webandappdevelopmenttech.com/about',
   },
   {
     label: 'Platform Information',
-    url: '#',
+    url: 'https://phause.webandappdevelopmenttech.com/how-it-works',
   },
   {
     label: 'Security & Compliance',
-    url: '#',
+    url: 'https://phause.webandappdevelopmenttech.com/solutions',
   },
 ];
 
@@ -177,7 +177,7 @@ export default function KnowledgeBaseDropdown() {
             </div>
 
             <a
-              href="#"
+              href="https://phause.webandappdevelopmenttech.com/knowledge-base"
               target="_blank"
               rel="noopener noreferrer"
               className="kb-mega__browse"
@@ -255,7 +255,7 @@ export default function KnowledgeBaseDropdown() {
               </div>
             </div>
 
-            <div className="kb-footer__resources">
+            {/* <div className="kb-footer__resources">
               <span className="kb-footer__label">FREE RESOURCES</span>
 
               {FREE_RESOURCES.map((item) => (
@@ -270,7 +270,7 @@ export default function KnowledgeBaseDropdown() {
                   <ArrowIcon />
                 </a>
               ))}
-            </div>
+            </div> */}
 
           </div>
 
