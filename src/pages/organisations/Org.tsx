@@ -139,7 +139,7 @@ function CreateOrganisationModal({
       >
         <div className="ax-card__header">
           <div className="ax-card__titles">
-            <h2 className="ax-card__title" id={titleId}>Create Networsys organisation</h2>
+            <h2 className="ax-card__title" id={titleId}>Create organisation</h2>
           </div>
           <button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label="Close" onClick={onCancel}>
             {ICON_CLOSE}
@@ -193,7 +193,7 @@ function CreateOrganisationModal({
           <div className="ax-card__footer ax-cluster" style={{ justifyContent: 'flex-end', gap: 'var(--ax-space-3)' }}>
             <button type="button" className="ax-btn ax-btn--secondary" onClick={onCancel}>Cancel</button>
             <button type="submit" className="ax-btn ax-btn--primary" disabled={busy}>
-              <span className="ax-btn__label">{busy ? 'Creating…' : 'Create Networsys organisation'}</span>
+              <span className="ax-btn__label">{busy ? 'Creating…' : 'Create organisation'}</span>
             </button>
           </div>
         </form>
