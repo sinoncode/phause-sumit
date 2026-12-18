@@ -35,7 +35,7 @@ import './TrainingCreate.css';
 const API = {
   employees: '/api/employees',
   upload: '/api/training/materials/upload',
-  createTraining: '/api/training/modules',
+  trainingModules: '/api/training/modules',
 };
 
 type QuestionType = 'multiple_choice' | 'true_false';
@@ -66,10 +66,18 @@ interface Material {
   questions: Question[];
 }
 
+interface TrainingMaterialPayload {
+  title: string;
+  type: MaterialType;
+  contentRef: string;
+  questions: ReturnType<typeof serializeQuestion>[];
+}
+
 interface TrainingForm {
   title: string;
   category: string;
   slug: string;
+  description: string;
 
   bannerFile: File | null;
   thumbnailUrl: string;
@@ -154,6 +162,7 @@ const emptyForm = (): TrainingForm => ({
   title: '',
   category: '',
   slug: '',
+  description: '',
 
   bannerFile: null,
   thumbnailUrl: '',
@@ -633,7 +642,7 @@ function removeTag(tag: string) {
         bannerUrl = await uploadMaterial(form.bannerFile);
       }
 
-      const materialPayload = [];
+      const materialPayload: TrainingMaterialPayload[] = [];
 
       for (let index = 0; index < form.materials.length; index += 1) {
         const material = form.materials[index];
@@ -651,21 +660,17 @@ function removeTag(tag: string) {
           type: material.type,
           contentRef,
           questions: material.questions.map(serializeQuestion),
-          banner: bannerUrl,
-thumbnailUrl: form.thumbnailUrl.trim(),
-skillLevel: form.skillLevel,
-completionTime: form.completionTime,
-tags: form.tags,
         });
       }
 
       setUploadStatus('Publishing training...');
 
-      await apiClient.post(API.createTraining, getAppToken, {
+      await apiClient.post(API.trainingModules, getAppToken, {
         name: form.title.trim(),
         title: form.title.trim(),
         category: form.category.trim(),
         slug: form.slug.trim(),
+        description: form.description.trim(),
         banner: bannerUrl,
         thumbnailUrl: form.thumbnailUrl.trim(),
         skillLevel: form.skillLevel,
@@ -777,6 +782,17 @@ tags: form.tags,
                     slug: slugEdited ? current.slug : slugify(title),
                   }));
                 }}
+              />
+            </Field>
+
+            <Field label="Description" full>
+              <textarea
+                className="training-builder__input training-builder__textarea"
+                value={form.description}
+                placeholder="Describe what employees will learn in this training."
+                onChange={(event) =>
+                  updateForm('description', event.target.value)
+                }
               />
             </Field>
 
@@ -1458,7 +1474,7 @@ function serializeQuestion(question: Question) {
     question: question.prompt.trim(),
     options: question.options.map((option) => option.trim()),
     correctAnswer: question.correctAnswer,
-    correctAnswerText: question.options[question.correctAnswer],
+    correctAnswerText: question.options[question.correctAnswer]?.trim() ?? '',
   };
 }
 
