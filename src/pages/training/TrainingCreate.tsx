@@ -70,6 +70,13 @@ interface TrainingForm {
   title: string;
   category: string;
   slug: string;
+
+  bannerFile: File | null;
+  thumbnailUrl: string;
+  skillLevel: 'beginner' | 'intermediate' | 'advanced';
+  completionTime: number;
+  tags: string[];
+
   maxAttempts: number;
   passingMarks: number;
   attemptUntil: string;
@@ -147,6 +154,13 @@ const emptyForm = (): TrainingForm => ({
   title: '',
   category: '',
   slug: '',
+
+  bannerFile: null,
+  thumbnailUrl: '',
+  skillLevel: 'beginner',
+  completionTime: 30,
+  tags: [],
+
   maxAttempts: 3,
   passingMarks: 70,
   attemptUntil: '',
@@ -361,7 +375,8 @@ export function TrainingCreate() {
   const [employeeDropdownOpen, setEmployeeDropdownOpen] = useState(false);
   const [employeeLoading, setEmployeeLoading] = useState(true);
   const [employeeError, setEmployeeError] = useState('');
-
+const [tagInput, setTagInput] = useState('');
+const [bannerPreview, setBannerPreview] = useState('');
   const [slugEdited, setSlugEdited] = useState(false);
   const [busy, setBusy] = useState(false);
   const [uploadStatus, setUploadStatus] = useState('');
@@ -412,6 +427,7 @@ export function TrainingCreate() {
       return matches && !form.employeeIds.includes(employee.id);
     });
   }, [employees, employeeSearch, form.employeeIds]);
+
 
   const questionCount =
     form.questions.length +
@@ -479,6 +495,54 @@ export function TrainingCreate() {
       questions: [...material.questions, createQuestion(type)],
     }));
   }
+
+  function handleBannerUpload(file?: File) {
+  if (!file) return;
+
+  const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+
+  if (!allowedTypes.includes(file.type)) {
+    setError('Please upload a PNG, JPG or WEBP image.');
+    return;
+  }
+
+  if (file.size > 10 * 1024 * 1024) {
+    setError('Banner image must not exceed 10 MB.');
+    return;
+  }
+
+  setError('');
+
+  const previewUrl = URL.createObjectURL(file);
+
+  setBannerPreview((previous) => {
+    if (previous) URL.revokeObjectURL(previous);
+    return previewUrl;
+  });
+
+  updateForm('bannerFile', file);
+}
+
+function addTag() {
+  const tag = tagInput.trim();
+
+  if (!tag) return;
+
+  if (form.tags.some((item) => item.toLowerCase() === tag.toLowerCase())) {
+    setTagInput('');
+    return;
+  }
+
+  updateForm('tags', [...form.tags, tag]);
+  setTagInput('');
+}
+
+function removeTag(tag: string) {
+  updateForm(
+    'tags',
+    form.tags.filter((item) => item !== tag),
+  );
+}
 
   function updateQuestion(
     questionId: string,
@@ -562,6 +626,13 @@ export function TrainingCreate() {
     setBusy(true);
 
     try {
+      let bannerUrl = '';
+
+      if (form.bannerFile) {
+        setUploadStatus('Uploading training banner...');
+        bannerUrl = await uploadMaterial(form.bannerFile);
+      }
+
       const materialPayload = [];
 
       for (let index = 0; index < form.materials.length; index += 1) {
@@ -580,6 +651,11 @@ export function TrainingCreate() {
           type: material.type,
           contentRef,
           questions: material.questions.map(serializeQuestion),
+          banner: bannerUrl,
+thumbnailUrl: form.thumbnailUrl.trim(),
+skillLevel: form.skillLevel,
+completionTime: form.completionTime,
+tags: form.tags,
         });
       }
 
@@ -590,6 +666,11 @@ export function TrainingCreate() {
         title: form.title.trim(),
         category: form.category.trim(),
         slug: form.slug.trim(),
+        banner: bannerUrl,
+        thumbnailUrl: form.thumbnailUrl.trim(),
+        skillLevel: form.skillLevel,
+        completionTime: form.completionTime,
+        tags: form.tags,
 
         maxAttempts: form.maxAttempts,
         passingMarks: form.passingMarks,
@@ -722,6 +803,151 @@ export function TrainingCreate() {
               />
               <small>Used in the training module URL.</small>
             </Field>
+
+
+
+            {/* BANNER IMAGE */}
+<Field
+  label="Upload banner"
+  hint="Recommended: wide landscape image. PNG, JPG or WEBP. Maximum 10 MB."
+  full
+>
+  <label className="training-builder__banner-dropzone">
+    <input
+      type="file"
+      accept="image/png,image/jpeg,image/webp"
+      onChange={(event) =>
+        handleBannerUpload(event.target.files?.[0])
+      }
+    />
+
+    {bannerPreview ? (
+      <img
+        src={bannerPreview}
+        alt="Training banner preview"
+        className="training-builder__banner-preview"
+      />
+    ) : (
+      <>
+        <UploadCloud size={28} />
+        <strong>Drop an image here</strong>
+        <span>PNG, JPG or WEBP</span>
+        <em>Browse</em>
+      </>
+    )}
+  </label>
+
+  {bannerPreview && (
+    <button
+      type="button"
+      className="training-builder__remove-banner"
+      onClick={() => {
+        URL.revokeObjectURL(bannerPreview);
+        setBannerPreview('');
+        updateForm('bannerFile', null);
+      }}
+    >
+      <Trash2 size={15} />
+      Remove banner
+    </button>
+  )}
+</Field>
+
+{/* THUMBNAIL URL */}
+<Field label="Thumbnail URL">
+  <input
+    className="training-builder__input"
+    type="url"
+    value={form.thumbnailUrl}
+    placeholder="https://example.com/thumbnail.jpg"
+    onChange={(event) =>
+      updateForm('thumbnailUrl', event.target.value)
+    }
+  />
+</Field>
+
+{/* SKILL LEVEL */}
+<Field label="Skill level" required>
+  <select
+    className="training-builder__input"
+    value={form.skillLevel}
+    onChange={(event) =>
+      updateForm(
+        'skillLevel',
+        event.target.value as TrainingForm['skillLevel'],
+      )
+    }
+  >
+    <option value="beginner">Beginner</option>
+    <option value="intermediate">Intermediate</option>
+    <option value="advanced">Advanced</option>
+  </select>
+</Field>
+
+{/* COMPLETION TIME */}
+<Field label="Completion time (minutes)" required>
+  <input
+    className="training-builder__input"
+    type="number"
+    min={1}
+    value={form.completionTime}
+    onChange={(event) =>
+      updateForm(
+        'completionTime',
+        Math.max(1, Number(event.target.value)),
+      )
+    }
+    placeholder="e.g. 30"
+  />
+</Field>
+
+{/* TAGS */}
+<Field
+  label="Tags"
+  hint="Press Enter or click Add to create a tag."
+  full
+>
+  <div className="training-builder__tag-input">
+    <input
+      className="training-builder__input"
+      value={tagInput}
+      placeholder="e.g. Cybersecurity, Awareness, Compliance"
+      onChange={(event) => setTagInput(event.target.value)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          addTag();
+        }
+      }}
+    />
+
+    <button
+      type="button"
+      onClick={addTag}
+      disabled={!tagInput.trim()}
+    >
+      <Plus size={16} />
+      Add
+    </button>
+  </div>
+
+  {form.tags.length > 0 && (
+    <div className="training-builder__tags">
+      {form.tags.map((tag) => (
+        <span key={tag}>
+          {tag}
+          <button
+            type="button"
+            onClick={() => removeTag(tag)}
+            aria-label={`Remove ${tag}`}
+          >
+            <X size={13} />
+          </button>
+        </span>
+      ))}
+    </div>
+  )}
+</Field>
           </div>
         </section>
 

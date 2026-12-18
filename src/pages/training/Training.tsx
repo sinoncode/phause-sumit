@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react';
 import { PageHead } from '../../components/shell/PageHead';
 import { useNavigate } from 'react-router-dom';
+import {
+  BookOpen,
+  Check,
+  Clock3,
+  Eye,
+  Plus,
+  RefreshCw,
+  Settings,
+  Trash2,
+} from 'lucide-react';
 
 import {
   createTrainingModule,
@@ -18,73 +28,6 @@ import { useApiErrorHandler } from '../../hooks/useApiErrorHandler';
 import { useToastFeedback } from '../../hooks/useToastFeedback';
 
 import './Training.css';
-
-// ─────────────────────────────────────────────────────────────
-// Icons
-// ─────────────────────────────────────────────────────────────
-
-const Icon = {
-  plus: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 5v14M5 12h14" />
-    </svg>
-  ),
-
-  settings: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-1.7 2.94-.08-.02a1.7 1.7 0 0 0-1.76.34l-.06.06h-3.4l-.06-.08a1.7 1.7 0 0 0-1.76-.34l-.08.02-1.7-2.94.06-.06A1.7 1.7 0 0 0 9.6 15l-.08-.06v-3.4l.08-.06a1.7 1.7 0 0 0-.34-1.76l-.06-.08 1.7-2.94.08.02a1.7 1.7 0 0 0 1.76-.34l.06-.06h3.4l.06.08a1.7 1.7 0 0 0 1.76.34l.08-.02 1.7 2.94-.06.08a1.7 1.7 0 0 0-.34 1.76l.08.06v3.4z" />
-    </svg>
-  ),
-
-  eye: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
-  ),
-
-  trash: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 6h18M8 6V4h8v2m3 0-1 14H6L5 6m4 4v6m6-6v6" />
-    </svg>
-  ),
-
-  book: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" />
-      <path d="M4 17a2.5 2.5 0 0 1 2.5-2.5H20" />
-    </svg>
-  ),
-
-  check: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="m5 12 4 4L19 6" />
-    </svg>
-  ),
-
-  clock: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </svg>
-  ),
-
-  refresh: (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M20 11a8 8 0 1 0-1.985 5.2" />
-      <path d="M20 4v7h-7" />
-    </svg>
-  ),
-};
 
 // ─────────────────────────────────────────────────────────────
 // Training card visual configuration
@@ -267,7 +210,7 @@ function TrainingCard({
           </span>
 
           <div className="ax-training-card__banner-icon">
-            {Icon.book}
+            <BookOpen aria-hidden="true" />
           </div>
         </div>
 
@@ -317,7 +260,7 @@ function TrainingCard({
             className="ax-training-action ax-training-action--configure"
             onClick={onConfigure}
           >
-            {Icon.settings}
+            <Settings aria-hidden="true" />
             <span>Configure</span>
           </button>
 
@@ -326,7 +269,7 @@ function TrainingCard({
             className="ax-training-action ax-training-action--preview"
             onClick={onPreview}
           >
-            {Icon.eye}
+            <Eye aria-hidden="true" />
             <span>Preview</span>
           </button>
 
@@ -337,7 +280,7 @@ function TrainingCard({
             aria-label={`Delete ${module.title}`}
             title="Delete training"
           >
-            {Icon.trash}
+            <Trash2 aria-hidden="true" />
           </button>
         </div>
 
@@ -856,6 +799,8 @@ export function Training() {
       .finally(() => setEnrolLoading(false));
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
+
+    
   }, []);
 
   function onModuleSaved(module: TrainingModule) {
@@ -965,7 +910,7 @@ export function Training() {
                 className="ax-btn ax-btn--primary"
                 onClick={() => navigate('/training/new')}
               >
-                {Icon.plus}
+                <Plus aria-hidden="true" />
                 <span className="ax-btn__label">New Training</span>
               </button>
             )}
@@ -976,7 +921,7 @@ export function Training() {
                 className="ax-btn ax-btn--primary"
                 onClick={() => setModal('record-completion')}
               >
-                {Icon.check}
+                <Check aria-hidden="true" />
                 <span className="ax-btn__label">
                   Record Completion
                 </span>
@@ -1078,7 +1023,7 @@ export function Training() {
               ) : modules.length === 0 ? (
                 <div className="ax-training-empty-state">
                   <div className="ax-training-empty-state__icon">
-                    {Icon.book}
+                    <BookOpen aria-hidden="true" />
                   </div>
 
                   <h3>No training modules yet</h3>
@@ -1092,7 +1037,7 @@ export function Training() {
                     className="ax-btn ax-btn--primary"
                     onClick={() => navigate('/training/new')}
                   >
-                    {Icon.plus}
+                    <Plus aria-hidden="true" />
                     <span className="ax-btn__label">
                       Create Training
                     </span>
@@ -1186,7 +1131,7 @@ export function Training() {
                               })
                             }
                           >
-                            {Icon.clock}
+                            <Clock3 aria-hidden="true" />
                             <span className="ax-btn__label">
                               History
                             </span>
@@ -1236,7 +1181,7 @@ export function Training() {
                     disabled={compLoading}
                   >
                     <span className="ax-btn__spinner" />
-                    {Icon.refresh}
+                    <RefreshCw aria-hidden="true" />
                     <span className="ax-btn__label">Fetch</span>
                   </button>
                 </form>
