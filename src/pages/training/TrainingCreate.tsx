@@ -1269,175 +1269,6 @@ function handleBannerUpload(file?: File) {
 
 
   async function publishTraining(event: React.FormEvent<HTMLFormElement>) {
-<<<<<<< HEAD
-
-    event.preventDefault();
-
-    setError('');
-
-    setSuccess('');
-
-
-
-    const tenantId = isPlatformAdmin
-
-      ? selectedOrganizationId
-
-      : useAuthStore.getState().orgId;
-
-    if (!tenantId) {
-
-      setError('Select an organization before creating training.');
-
-      return;
-
-    }
-
-
-
-    const validation = validateForm(form);
-
-
-
-    if (validation) {
-
-      setError(validation);
-
-      return;
-
-    }
-
-
-
-    setBusy(true);
-
-    if (isPlatformAdmin) setOrgId(tenantId);
-
-
-
-    try {
-
-      const materialPayload = [];
-
-
-
-      for (let index = 0; index < form.materials.length; index += 1) {
-
-        const material = form.materials[index];
-
-        let contentRef = material.url.trim();
-
-
-
-        if (material.file) {
-
-          setUploadStatus(
-
-            `Uploading ${material.title} (${index + 1}/${form.materials.length})`,
-
-          );
-
-          contentRef = await uploadMaterial(material.file, tenantId);
-
-        }
-
-
-
-        materialPayload.push({
-
-          title: material.title.trim(),
-
-          type: material.type,
-
-          contentRef,
-
-          questions: material.questions.map(serializeQuestion),
-
-        });
-
-      }
-
-
-
-      setUploadStatus('Publishing training...');
-
-
-
-      const created = await apiClient.post<Record<string, unknown>>(
-        API.createTraining,
-        getAppToken,
-        {
-        name: form.title.trim(),
-        title: form.title.trim(),
-        category: form.category.trim(),
-
-        slug: form.slug.trim(),
-
-
-
-        maxAttempts: form.maxAttempts,
-
-        passingMarks: form.passingMarks,
-
-        attemptUntil: form.attemptUntil,
-
-
-
-        employeeIds: form.employeeIds,
-
-
-
-        questions: form.questions.map(serializeQuestion),
-
-        materials: materialPayload,
-
-
-
-        // Retain a videos property for compatibility with the earlier
-        // training structure. Video materials are also present in materials.
-        videos: materialPayload.filter((item) => item.type === 'video'),
-        },
-      );
-
-      const moduleId = String(created.id ?? '');
-      if (!moduleId) {
-        throw new Error('Training was created, but no module ID was returned.');
-      }
-      await assignTraining(moduleId, form.employeeIds);
-
-
-
-      setSuccess('Training published successfully.');
-
-
-
-      window.setTimeout(() => {
-
-        navigate('/training');
-
-      }, 900);
-
-    } catch (err) {
-
-      setError(
-
-        err instanceof Error
-
-          ? err.message
-
-          : 'Unable to publish training.',
-
-      );
-
-    } finally {
-
-      setBusy(false);
-
-      setUploadStatus('');
-
-    }
-
-=======
     event.preventDefault();
     setError('');
     setSuccess('');
@@ -1468,7 +1299,6 @@ function handleBannerUpload(file?: File) {
       }
 
       const materialPayload: TrainingMaterialPayload[] = [];
-
       for (let index = 0; index < form.materials.length; index += 1) {
         const material = form.materials[index];
         let contentRef = material.url.trim();
@@ -1489,26 +1319,35 @@ function handleBannerUpload(file?: File) {
       }
 
       setUploadStatus('Publishing training...');
+      const created = await apiClient.post<Record<string, unknown>>(
+        API.createTraining,
+        getTrainingToken,
+        {
+          name: form.title.trim(),
+          title: form.title.trim(),
+          category: form.category.trim(),
+          slug: form.slug.trim(),
+          description: form.description.trim(),
+          banner: bannerUrl,
+          thumbnailUrl: form.thumbnailUrl.trim(),
+          skillLevel: form.skillLevel,
+          completionTime: form.completionTime,
+          tags: form.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
+          maxAttempts: form.maxAttempts,
+          passingMarks: form.passingMarks,
+          attemptUntil: form.attemptUntil,
+          employeeIds: form.employeeIds,
+          questions: form.questions.map(serializeQuestion),
+          materials: materialPayload,
+          videos: materialPayload.filter((item) => item.type === 'video'),
+        },
+      );
 
-      await apiClient.post(API.createTraining, getTrainingToken, {
-        name: form.title.trim(),
-        title: form.title.trim(),
-        category: form.category.trim(),
-        slug: form.slug.trim(),
-        description: form.description.trim(),
-        banner: bannerUrl,
-        thumbnailUrl: form.thumbnailUrl.trim(),
-        skillLevel: form.skillLevel,
-        completionTime: form.completionTime,
-        tags: form.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
-        maxAttempts: form.maxAttempts,
-        passingMarks: form.passingMarks,
-        attemptUntil: form.attemptUntil,
-        employeeIds: form.employeeIds,
-        questions: form.questions.map(serializeQuestion),
-        materials: materialPayload,
-        videos: materialPayload.filter((item) => item.type === 'video'),
-      });
+      const moduleId = String(created.id ?? '');
+      if (!moduleId) {
+        throw new Error('Training was created, but no module ID was returned.');
+      }
+      await assignTraining(moduleId, form.employeeIds);
 
       setSuccess('Training published successfully.');
       window.setTimeout(() => navigate('/training'), 900);
@@ -1520,7 +1359,6 @@ function handleBannerUpload(file?: File) {
       setBusy(false);
       setUploadStatus('');
     }
->>>>>>> d13aeff4a9f1016c1601b457b46a234ec01530f7
   }
 
   return (

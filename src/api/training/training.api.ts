@@ -11,18 +11,12 @@
  *   11.5  GET    /api/training/users/:userId/completions — List completions for an employee
  */
 
-import { apiClient } from '../client';
-<<<<<<< HEAD
-import { getAppToken } from '../../stores/auth.store';
-import { listEmployees } from '../employees/employees.api';
-import { API_BASE_URL } from '../client';
-=======
+import { API_BASE_URL, apiClient } from '../client';
 import { getAppToken, useAuthStore } from '../../stores/auth.store';
 import {
   listEmployees,
   listEmployeesForOrganization,
 } from '../employees/employees.api';
->>>>>>> d13aeff4a9f1016c1601b457b46a234ec01530f7
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -221,7 +215,7 @@ export async function assignTraining(
 ): Promise<{ assignedCount: number; deliveries: unknown[] }> {
   return apiClient.post(
     `/api/training/modules/${encodeURIComponent(moduleId)}/assign`,
-    getAppToken,
+    getTrainingToken,
     { employeeIds },
   );
 }
