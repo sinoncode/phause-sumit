@@ -76,30 +76,28 @@ function getTrainingTheme(title: string) {
 // ─────────────────────────────────────────────────────────────
 
 function getModuleLevel(module: TrainingModule): string {
-  return (module as TrainingModule & { level?: string }).level || 'Beginner';
+  const level =
+    module.skillLevel ||
+    (module as TrainingModule & { level?: string }).level ||
+    'Beginner';
+  return level.charAt(0).toUpperCase() + level.slice(1);
 }
 
 function getPassingMarks(module: TrainingModule): string {
-  const value = (module as TrainingModule & {
-    passingMarks?: number;
-    passingScore?: number;
-  }).passingMarks ??
+  const value = module.passingMarks ??
     (module as TrainingModule & { passingScore?: number }).passingScore;
 
   return value != null ? `${value}%` : '—';
 }
 
 function getTotalSections(module: TrainingModule): number {
-  const value = (module as TrainingModule & {
+  const value = module.totalSections ?? (module as TrainingModule & {
     totalSections?: number;
     sections?: unknown[];
     modules?: unknown[];
-  });
+  }).sections?.length;
 
-  return value.totalSections ??
-    value.sections?.length ??
-    value.modules?.length ??
-    0;
+  return value ?? 0;
 }
 
 function formatDate(date: string) {
@@ -201,6 +199,13 @@ function TrainingCard({
         className="ax-training-card__banner"
         style={{ background: theme.background }}
       >
+        {(module.banner || module.thumbnailUrl) && (
+          <img
+            className="ax-training-card__banner-image"
+            src={module.banner || module.thumbnailUrl}
+            alt={`${module.title} banner`}
+          />
+        )}
         <div className="ax-training-card__banner-content">
           <span
             className="ax-training-card__eyebrow"
@@ -228,6 +233,11 @@ function TrainingCard({
             <h3 className="ax-training-card__title">
               {module.title}
             </h3>
+            {module.description && (
+              <p className="ax-training-card__description">
+                {module.description}
+              </p>
+            )}
           </div>
         </div>
 
@@ -252,7 +262,33 @@ function TrainingCard({
               {getTotalSections(module)}
             </span>
           </div>
+          <div className="ax-training-card__meta">
+            <span className="ax-training-card__meta-label">COMPLETION</span>
+            <span className="ax-training-card__meta-value">
+              {module.completionTime ? `${module.completionTime} min` : '—'}
+            </span>
+          </div>
+          <div className="ax-training-card__meta">
+            <span className="ax-training-card__meta-label">MAX ATTEMPTS</span>
+            <span className="ax-training-card__meta-value">
+              {module.maxAttempts ?? '—'}
+            </span>
+          </div>
+          <div className="ax-training-card__meta">
+            <span className="ax-training-card__meta-label">ATTEMPT UNTIL</span>
+            <span className="ax-training-card__meta-value">
+              {module.attemptUntil ? formatDate(module.attemptUntil) : '—'}
+            </span>
+          </div>
         </div>
+
+        {module.tags && module.tags.length > 0 && (
+          <div className="ax-training-card__tags">
+            {module.tags.map((tag) => (
+              <span key={tag}>{tag}</span>
+            ))}
+          </div>
+        )}
 
         <div className="ax-training-card__footer">
           <button

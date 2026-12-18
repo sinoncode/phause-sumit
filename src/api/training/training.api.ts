@@ -1,7 +1,8 @@
 /*
  * Phause — Training & Remediation API (Step 11).
  *
- * All routes use appToken (Bearer).
+ * Requests use the signed-in role's token; platform-admin requests are scoped
+ * to the selected tenant by apiClient's x-tenant-id header.
  * Endpoints:
  *   11.1  POST   /api/training/modules              — Create training module
  *   11.2  GET    /api/training/modules              — List training modules
@@ -11,9 +12,17 @@
  */
 
 import { apiClient } from '../client';
+<<<<<<< HEAD
 import { getAppToken } from '../../stores/auth.store';
 import { listEmployees } from '../employees/employees.api';
 import { API_BASE_URL } from '../client';
+=======
+import { getAppToken, useAuthStore } from '../../stores/auth.store';
+import {
+  listEmployees,
+  listEmployeesForOrganization,
+} from '../employees/employees.api';
+>>>>>>> d13aeff4a9f1016c1601b457b46a234ec01530f7
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -23,6 +32,16 @@ export interface TrainingModule {
   category: string;
   contentRef: string;
   createdAt: string;
+  description?: string;
+  banner?: string;
+  thumbnailUrl?: string;
+  skillLevel?: string;
+  completionTime?: number;
+  tags?: string[];
+  maxAttempts?: number;
+  passingMarks?: number;
+  attemptUntil?: string;
+  totalSections?: number;
 }
 
 export interface TrainingEnrolment {
@@ -50,13 +69,42 @@ export type TrainingModuleFormValues = Omit<TrainingModule, 'id' | 'createdAt'>;
 // ── Adapters ──────────────────────────────────────────────────────────────────
 
 function adaptModule(raw: Record<string, unknown>): TrainingModule {
+  const materials = Array.isArray(raw.materials) ? raw.materials : [];
+  const sections = raw.totalSections ?? raw.total_sections ?? materials.length;
+
   return {
     id:              String(raw.id ?? ''),
     title:           String(raw.title ?? raw.name ?? ''),
     category:        String(raw.category ?? ''),
     contentRef:      String(raw.contentRef ?? raw.content_ref ?? ''),
     createdAt:       String(raw.createdAt ?? raw.created_at ?? ''),
+    description:     String(raw.description ?? ''),
+    banner:          String(raw.banner ?? raw.bannerUrl ?? raw.banner_url ?? ''),
+    thumbnailUrl:    String(raw.thumbnailUrl ?? raw.thumbnail_url ?? ''),
+    skillLevel:      String(raw.skillLevel ?? raw.skill_level ?? raw.level ?? ''),
+    completionTime:  raw.completionTime == null && raw.completion_time == null
+      ? undefined
+      : Number(raw.completionTime ?? raw.completion_time),
+    tags:            Array.isArray(raw.tags)
+      ? raw.tags.filter((tag): tag is string => typeof tag === 'string')
+      : [],
+    maxAttempts:     raw.maxAttempts == null && raw.max_attempts == null
+      ? undefined
+      : Number(raw.maxAttempts ?? raw.max_attempts),
+    passingMarks:    raw.passingMarks == null && raw.passing_marks == null
+      ? undefined
+      : Number(raw.passingMarks ?? raw.passing_marks),
+    attemptUntil:    String(raw.attemptUntil ?? raw.attempt_until ?? ''),
+    totalSections:   Number(sections),
   };
+}
+
+function getTrainingToken(): string | null {
+  const { adminToken, orgId, userRole } = useAuthStore.getState();
+  if (userRole === 'admin' && !orgId) {
+    throw new Error('Select an organization before accessing training.');
+  }
+  return userRole === 'admin' ? adminToken : getAppToken();
 }
 
 function adaptEnrolment(
@@ -91,7 +139,7 @@ function adaptCompletion(raw: Record<string, unknown>): TrainingCompletion {
 
 /** 11.1 — Create a training module */
 export async function createTrainingModule(values: TrainingModuleFormValues): Promise<TrainingModule> {
-  const raw = await apiClient.post<Record<string, unknown>>('/api/training/modules', getAppToken, {
+  const raw = await apiClient.post<Record<string, unknown>>('/api/training/modules', getTrainingToken, {
     name: values.title,
     category: values.category,
     contentRef: values.contentRef,
@@ -101,16 +149,24 @@ export async function createTrainingModule(values: TrainingModuleFormValues): Pr
 
 /** 11.2 — List all training modules */
 export async function listTrainingModules(): Promise<TrainingModule[]> {
-  const raw = await apiClient.get<unknown[]>('/api/training/modules', getAppToken);
+  const raw = await apiClient.get<unknown[]>('/api/training/modules', getTrainingToken);
   if (!Array.isArray(raw)) throw new Error('The training modules API returned an invalid response.');
   return raw.map((r) => adaptModule(r as Record<string, unknown>));
 }
 
 /** 11.3 — List training enrolments (who needs to do training) */
 export async function listTrainingEnrolments(): Promise<TrainingEnrolment[]> {
+  const { orgId, userRole } = useAuthStore.getState();
+  const employeesRequest =
+    userRole === 'admin'
+      ? orgId
+        ? listEmployeesForOrganization(orgId)
+        : Promise.reject(new Error('Select an organization before loading training enrolments.'))
+      : listEmployees();
+
   const [raw, employees, modules] = await Promise.all([
-    apiClient.get<unknown[]>('/api/training/enrolments', getAppToken),
-    listEmployees(),
+    apiClient.get<unknown[]>('/api/training/enrolments', getTrainingToken),
+    employeesRequest,
     listTrainingModules(),
   ]);
   if (!Array.isArray(raw)) throw new Error('The training enrolments API returned an invalid response.');
@@ -131,7 +187,7 @@ export async function recordTrainingCompletion(payload: {
   score?: number;
 }): Promise<TrainingCompletion> {
   const raw = await apiClient.post<Record<string, unknown>>(
-    `/api/training/modules/${encodeURIComponent(payload.moduleId)}/complete`, getAppToken, {
+    `/api/training/modules/${encodeURIComponent(payload.moduleId)}/complete`, getTrainingToken, {
       userId: payload.employeeId,
       quizScore: payload.score,
     },
@@ -142,7 +198,7 @@ export async function recordTrainingCompletion(payload: {
 /** 11.5 — List completions for a specific employee */
 export async function listCompletionsForEmployee(employeeId: string): Promise<TrainingCompletion[]> {
   const raw = await apiClient.get<unknown[]>(
-    `/api/training/users/${encodeURIComponent(employeeId)}/completions`, getAppToken,
+    `/api/training/users/${encodeURIComponent(employeeId)}/completions`, getTrainingToken,
   );
   if (!Array.isArray(raw)) throw new Error('The training completions API returned an invalid response.');
   return raw.map((r) => adaptCompletion(r as Record<string, unknown>));

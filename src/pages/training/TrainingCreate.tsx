@@ -75,13 +75,9 @@ import './TrainingCreate.css';
 
 
 const API = {
-
   employees: '/api/employees',
-
   upload: '/api/training/materials/upload',
-
   createTraining: '/api/training/modules',
-
 };
 
 
@@ -125,31 +121,32 @@ interface Question {
 
 
 interface Material {
-
   id: string;
-
   title: string;
-
   type: MaterialType;
-
   file: File | null;
-
   url: string;
-
   questions: Question[];
+}
 
+interface TrainingMaterialPayload {
+  title: string;
+  type: MaterialType;
+  contentRef: string;
+  questions: ReturnType<typeof serializeQuestion>[];
 }
 
 
-
 interface TrainingForm {
-
   title: string;
-
   category: string;
-
   slug: string;
-
+  description: string;
+  bannerFile: File | null;
+  thumbnailUrl: string;
+  skillLevel: 'beginner' | 'intermediate' | 'advanced';
+  completionTime: number;
+  tags: string;
   maxAttempts: number;
 
   passingMarks: number;
@@ -299,11 +296,14 @@ const createMaterial = (type: MaterialType = 'video'): Material => ({
 const emptyForm = (): TrainingForm => ({
 
   title: '',
-
   category: '',
-
   slug: '',
-
+  description: '',
+  bannerFile: null,
+  thumbnailUrl: '',
+  skillLevel: 'beginner',
+  completionTime: 30,
+  tags: '',
   maxAttempts: 3,
 
   passingMarks: 70,
@@ -328,9 +328,17 @@ const emptyForm = (): TrainingForm => ({
 
 
 
-function getAuthHeaders(tenantId?: string | null): Record<string, string> {
+function getTrainingToken(): string | null {
+  const { adminToken, orgId, userRole } = useAuthStore.getState();
+  if (userRole === 'admin' && !orgId) {
+    throw new Error('Select an organization before accessing training.');
+  }
+  return userRole === 'admin' ? adminToken : getAppToken();
+}
 
-  const token = getAppToken();
+function getAuthHeaders(tenantId?: string | null): Record<string, string> {
+  const { adminToken, userRole } = useAuthStore.getState();
+  const token = userRole === 'admin' ? adminToken : getAppToken();
 
 
 
@@ -339,8 +347,6 @@ function getAuthHeaders(tenantId?: string | null): Record<string, string> {
     throw new Error('Your session has expired. Please sign in again.');
 
   }
-
-
 
   const headers: Record<string, string> = {
 
@@ -595,12 +601,12 @@ function validateQuestion(question: Question): string | null {
 
 
 function validateForm(form: TrainingForm): string | null {
-
   if (!form.title.trim()) return 'Training title is required.';
-
   if (!form.category.trim()) return 'Training category is required.';
-
   if (!form.slug.trim()) return 'Module slug is required.';
+  if (!Number.isFinite(form.completionTime) || form.completionTime < 1) {
+    return 'Completion time must be at least 1 minute.';
+  }
 
 
 
@@ -758,7 +764,7 @@ export function TrainingCreate() {
 
   const [employeeError, setEmployeeError] = useState('');
 
-
+  const [bannerPreview, setBannerPreview] = useState('');
 
   const [slugEdited, setSlugEdited] = useState(false);
 
@@ -770,7 +776,12 @@ export function TrainingCreate() {
 
   const [success, setSuccess] = useState('');
 
-
+  useEffect(
+    () => () => {
+      if (bannerPreview) URL.revokeObjectURL(bannerPreview);
+    },
+    [bannerPreview],
+  );
 
   useEffect(() => {
 
@@ -1182,6 +1193,25 @@ export function TrainingCreate() {
 
 
 
+function handleBannerUpload(file?: File) {
+   if (!file) return;
+
+   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+     setError('Please upload a PNG, JPG or WEBP banner.');
+     return;
+   }
+
+   if (file.size > 10 * 1024 * 1024) {
+     setError('Banner image must not exceed 10 MB.');
+     return;
+   }
+
+   setError('');
+   setBannerPreview(URL.createObjectURL(file));
+   updateForm('bannerFile', file);
+ }
+
+
   function handleFile(materialId: string, file?: File) {
 
     if (!file) return;
@@ -1205,6 +1235,8 @@ export function TrainingCreate() {
       return;
 
     }
+
+
 
 
 
@@ -1237,6 +1269,7 @@ export function TrainingCreate() {
 
 
   async function publishTraining(event: React.FormEvent<HTMLFormElement>) {
+<<<<<<< HEAD
 
     event.preventDefault();
 
@@ -1404,45 +1437,112 @@ export function TrainingCreate() {
 
     }
 
+=======
+    event.preventDefault();
+    setError('');
+    setSuccess('');
+
+    const tenantId = isPlatformAdmin
+      ? selectedOrganizationId
+      : useAuthStore.getState().orgId;
+
+    if (!tenantId) {
+      setError('Select an organization before creating training.');
+      return;
+    }
+
+    const validation = validateForm(form);
+    if (validation) {
+      setError(validation);
+      return;
+    }
+
+    setBusy(true);
+    if (isPlatformAdmin) setOrgId(tenantId);
+
+    try {
+      let bannerUrl = '';
+      if (form.bannerFile) {
+        setUploadStatus('Uploading training banner...');
+        bannerUrl = await uploadMaterial(form.bannerFile, tenantId);
+      }
+
+      const materialPayload: TrainingMaterialPayload[] = [];
+
+      for (let index = 0; index < form.materials.length; index += 1) {
+        const material = form.materials[index];
+        let contentRef = material.url.trim();
+
+        if (material.file) {
+          setUploadStatus(
+            'Uploading ' + material.title + ' (' + (index + 1) + '/' + form.materials.length + ')',
+          );
+          contentRef = await uploadMaterial(material.file, tenantId);
+        }
+
+        materialPayload.push({
+          title: material.title.trim(),
+          type: material.type,
+          contentRef,
+          questions: material.questions.map(serializeQuestion),
+        });
+      }
+
+      setUploadStatus('Publishing training...');
+
+      await apiClient.post(API.createTraining, getTrainingToken, {
+        name: form.title.trim(),
+        title: form.title.trim(),
+        category: form.category.trim(),
+        slug: form.slug.trim(),
+        description: form.description.trim(),
+        banner: bannerUrl,
+        thumbnailUrl: form.thumbnailUrl.trim(),
+        skillLevel: form.skillLevel,
+        completionTime: form.completionTime,
+        tags: form.tags.split(',').map((tag) => tag.trim()).filter(Boolean),
+        maxAttempts: form.maxAttempts,
+        passingMarks: form.passingMarks,
+        attemptUntil: form.attemptUntil,
+        employeeIds: form.employeeIds,
+        questions: form.questions.map(serializeQuestion),
+        materials: materialPayload,
+        videos: materialPayload.filter((item) => item.type === 'video'),
+      });
+
+      setSuccess('Training published successfully.');
+      window.setTimeout(() => navigate('/training'), 900);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to publish training.',
+      );
+    } finally {
+      setBusy(false);
+      setUploadStatus('');
+    }
+>>>>>>> d13aeff4a9f1016c1601b457b46a234ec01530f7
   }
-
-
 
   return (
 
     <main className="training-builder">
 
       <PageHead
+        title="Create Training"
+        subtitle="Build, assign and schedule an interactive employee training module."
+        actions={
+          <button
+            type="button"
+            className="ax-btn ax-btn--secondary"
+            onClick={() => navigate('/training')}
+          >
+            <ArrowLeft size={16} />
+            Back
+          </button>
+        }
+      />
 
-        title="Create Training"
-
-        subtitle="Build, assign and schedule an interactive employee training module."
-
-        actions={
-
-          <button
-
-            type="button"
-
-            className="ax-btn ax-btn--secondary"
-
-            onClick={() => navigate('/training')}
-
-          >
-
-            <ArrowLeft size={16} />
-
-            Back
-
-          </button>
-
-        }
-
-      />
-
-
-
-      <form onSubmit={publishTraining} className="training-builder__form">
+      <form onSubmit={publishTraining} className="training-builder__form">
 
         {/* SUMMARY */}
 
@@ -1692,7 +1792,94 @@ export function TrainingCreate() {
 
             </Field>
 
-          </div>
+
+            <Field label="Description" full>
+              <textarea
+                className="training-builder__input training-builder__textarea"
+                value={form.description}
+                placeholder="Describe what employees will learn."
+                onChange={(event) => updateForm('description', event.target.value)}
+              />
+            </Field>
+
+            <Field
+              label="Upload banner"
+              hint="PNG, JPG or WEBP. Maximum 10 MB."
+              full
+            >
+              <label className="training-builder__banner-dropzone">
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(event) => handleBannerUpload(event.target.files?.[0])}
+                />
+                {bannerPreview ? (
+                  <img src={bannerPreview} alt="Training banner preview" className="training-builder__banner-preview" />
+                ) : (
+                  <>
+                    <ImagePlus size={28} aria-hidden="true" />
+                    <strong>Select a training banner</strong>
+                    <span>PNG, JPG or WEBP</span>
+                    <em>Browse</em>
+                  </>
+                )}
+              </label>
+              {bannerPreview && (
+                <button
+                  type="button"
+                  className="training-builder__remove-banner"
+                  onClick={() => {
+                    setBannerPreview('');
+                    updateForm('bannerFile', null);
+                  }}
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                  Remove banner
+                </button>
+              )}
+            </Field>
+
+            <Field label="Thumbnail URL">
+              <input
+                className="training-builder__input"
+                type="url"
+                value={form.thumbnailUrl}
+                placeholder="https://example.com/training-thumbnail.jpg"
+                onChange={(event) => updateForm('thumbnailUrl', event.target.value)}
+              />
+            </Field>
+
+            <Field label="Skill level" required>
+              <select
+                className="training-builder__input"
+                value={form.skillLevel}
+                onChange={(event) => updateForm('skillLevel', event.target.value as TrainingForm['skillLevel'])}
+              >
+                <option value="beginner">Beginner</option>
+                <option value="intermediate">Intermediate</option>
+                <option value="advanced">Advanced</option>
+              </select>
+            </Field>
+
+            <Field label="Completion time (minutes)" required>
+              <input
+                className="training-builder__input"
+                type="number"
+                min={1}
+                value={form.completionTime}
+                onChange={(event) => updateForm('completionTime', Math.max(1, Number(event.target.value)))}
+              />
+            </Field>
+
+            <Field label="Tags" hint="Separate tags with commas." full>
+              <input
+                className="training-builder__input"
+                value={form.tags}
+                placeholder="Security, Phishing"
+                onChange={(event) => updateForm('tags', event.target.value)}
+              />
+            </Field>
+          </div>
 
         </section>
 
@@ -2704,16 +2891,11 @@ function serializeQuestion(question: Question) {
 
   return {
 
-    type: question.type,
-
-    question: question.prompt.trim(),
-
-    options: question.options.map((option) => option.trim()),
-
-    correctAnswer: question.correctAnswer,
-
-    correctAnswerText: question.options[question.correctAnswer],
-
+    type: question.type,
+    question: question.prompt.trim(),
+    options: question.options.map((option) => option.trim()),
+    correctAnswer: question.correctAnswer,
+    correctAnswerText: question.options[question.correctAnswer]?.trim() ?? '',
   };
 
 }
