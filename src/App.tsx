@@ -122,6 +122,9 @@ const Training = lazy(() => import('./pages/training/Training'));
 const TrainingCreate = lazy(
   () => import('./pages/training/TrainingCreate')
 );
+const TrainingAccess = lazy(
+  () => import('./pages/training/TrainingAccess')
+);
 
 const Billing  = lazy(() => import('./pages/billing/Billing'));
 const UserProfile = lazy(() => import('./pages/profile/UserProfile'));
@@ -624,6 +627,10 @@ export function App() {
         <Routes>
           {/* Standalone (no app shell) */}
           <Route path="/admin/login" element={wrap(AuthSignInAdmin)} />
+          <Route
+            path="/training/access/:token"
+            element={<Suspense fallback={null}><TrainingAccess /></Suspense>}
+          />
           {Object.entries(standalone).map(([slug, C]) => (
             <Route key={slug} path={slug} element={wrap(C)} />
           ))}

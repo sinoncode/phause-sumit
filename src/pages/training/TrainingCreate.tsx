@@ -47,8 +47,8 @@ import {
 import { PageHead } from '../../components/shell/PageHead';
 
 import { apiClient, API_BASE_URL } from '../../api/client';
-
 import { getAppToken, useAuthStore } from '../../stores/auth.store';
+import { assignTraining } from '../../api/training/training.api';
 
 import {
 
@@ -1330,12 +1330,12 @@ export function TrainingCreate() {
 
 
 
-      await apiClient.post(API.createTraining, getAppToken, {
-
+      const created = await apiClient.post<Record<string, unknown>>(
+        API.createTraining,
+        getAppToken,
+        {
         name: form.title.trim(),
-
         title: form.title.trim(),
-
         category: form.category.trim(),
 
         slug: form.slug.trim(),
@@ -1361,12 +1361,16 @@ export function TrainingCreate() {
 
 
         // Retain a videos property for compatibility with the earlier
-
         // training structure. Video materials are also present in materials.
-
         videos: materialPayload.filter((item) => item.type === 'video'),
+        },
+      );
 
-      });
+      const moduleId = String(created.id ?? '');
+      if (!moduleId) {
+        throw new Error('Training was created, but no module ID was returned.');
+      }
+      await assignTraining(moduleId, form.employeeIds);
 
 
 

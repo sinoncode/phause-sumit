@@ -13,6 +13,7 @@
 import { apiClient } from '../client';
 import { getAppToken } from '../../stores/auth.store';
 import { listEmployees } from '../employees/employees.api';
+import { API_BASE_URL } from '../client';
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -145,4 +146,68 @@ export async function listCompletionsForEmployee(employeeId: string): Promise<Tr
   );
   if (!Array.isArray(raw)) throw new Error('The training completions API returned an invalid response.');
   return raw.map((r) => adaptCompletion(r as Record<string, unknown>));
+}
+
+export interface PublicTrainingAccess {
+  module: Record<string, unknown>;
+  employee: {
+    id: string;
+    name: string;
+    email: string;
+  };
+  status: 'pending' | 'completed';
+  expiresAt: string;
+}
+
+export async function assignTraining(
+  moduleId: string,
+  employeeIds: string[],
+): Promise<{ assignedCount: number; deliveries: unknown[] }> {
+  return apiClient.post(
+    `/api/training/modules/${encodeURIComponent(moduleId)}/assign`,
+    getAppToken,
+    { employeeIds },
+  );
+}
+
+export async function getPublicTraining(token: string): Promise<PublicTrainingAccess> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/training/access/${encodeURIComponent(token)}`,
+    { headers: { Accept: 'application/json' }, cache: 'no-store' },
+  );
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(
+      typeof body?.message === 'string'
+        ? body.message
+        : 'This training link is invalid or has expired.',
+    );
+  }
+  return body as PublicTrainingAccess;
+}
+
+export async function completePublicTraining(
+  token: string,
+  quizScore: number,
+): Promise<{ completed: true; quizScore: number }> {
+  const response = await fetch(
+    `${API_BASE_URL}/api/training/access/${encodeURIComponent(token)}/complete`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ quizScore }),
+    },
+  );
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    throw new Error(
+      typeof body?.message === 'string'
+        ? body.message
+        : 'Unable to complete this training.',
+    );
+  }
+  return body as { completed: true; quizScore: number };
 }
