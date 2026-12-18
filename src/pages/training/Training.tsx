@@ -23,6 +23,11 @@ import {
   type TrainingCompletion,
   type TrainingModuleFormValues,
 } from '../../api/training/training.api';
+import {
+  listAdminOrganizations,
+  type AdminOrganizationOption,
+} from '../../api/organisations/orgUsers.api';
+import { useAuthStore } from '../../stores/auth.store';
 
 import { useApiErrorHandler } from '../../hooks/useApiErrorHandler';
 import { useToastFeedback } from '../../hooks/useToastFeedback';
@@ -796,10 +801,15 @@ type Modal =
 
 export function Training() {
   const navigate = useNavigate();
+  const isPlatformAdmin = useAuthStore((state) => state.userRole === 'admin');
+  const orgId = useAuthStore((state) => state.orgId);
+  const setOrgId = useAuthStore((state) => state.setOrgId);
 
   const [tab, setTab] = useState<Tab>('modules');
   const [modal, setModal] = useState<Modal>(null);
 
+  const [organizations, setOrganizations] = useState<AdminOrganizationOption[]>([]);
+  const [organizationLoading, setOrganizationLoading] = useState(isPlatformAdmin);
   const [modules, setModules] = useState<TrainingModule[]>([]);
   const [modLoading, setModLoading] = useState(true);
 
@@ -816,28 +826,83 @@ export function Training() {
   const handleApiError = useApiErrorHandler();
 
   useEffect(() => {
-    listTrainingModules()
-      .then(setModules)
-      .catch((error: unknown) => {
-        setLoadError(
-          handleApiError(error, 'Unable to load training modules.'),
-        );
+    if (!isPlatformAdmin) {
+      setOrganizationLoading(false);
+      return;
+    }
+
+    let active = true;
+    listAdminOrganizations()
+      .then((data) => {
+        if (!active) return;
+        setOrganizations(data);
+        const storedOrgId = useAuthStore.getState().orgId;
+        const selectedOrgId = data.some((organization) => organization.id === storedOrgId)
+          ? storedOrgId!
+          : '';
+        if (selectedOrgId !== storedOrgId) setOrgId(selectedOrgId);
       })
-      .finally(() => setModLoading(false));
+      .catch((error: unknown) => {
+        if (active) {
+          setLoadError(handleApiError(error, 'Unable to load organizations.'));
+        }
+      })
+      .finally(() => {
+        if (active) setOrganizationLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [handleApiError, isPlatformAdmin, setOrgId, setLoadError]);
+
+  useEffect(() => {
+    if (isPlatformAdmin && organizationLoading) return;
+    if (isPlatformAdmin && !orgId) {
+      setModules([]);
+      setEnrolments([]);
+      setModLoading(false);
+      setEnrolLoading(false);
+      return;
+    }
+
+    let active = true;
+    setModLoading(true);
+    setEnrolLoading(true);
+    listTrainingModules()
+      .then((data) => {
+        if (active) setModules(data);
+      })
+      .catch((error: unknown) => {
+        if (active) {
+          setLoadError(
+            handleApiError(error, 'Unable to load training modules.'),
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setModLoading(false);
+      });
 
     listTrainingEnrolments()
-      .then(setEnrolments)
-      .catch((error: unknown) => {
-        setLoadError(
-          handleApiError(error, 'Unable to load enrolments.'),
-        );
+      .then((data) => {
+        if (active) setEnrolments(data);
       })
-      .finally(() => setEnrolLoading(false));
+      .catch((error: unknown) => {
+        if (active) {
+          setLoadError(
+            handleApiError(error, 'Unable to load enrolments.'),
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setEnrolLoading(false);
+      });
 
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-
-    
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [handleApiError, isPlatformAdmin, orgId, organizationLoading, setLoadError]);
 
   function onModuleSaved(module: TrainingModule) {
     setModules((previous) => [module, ...previous]);
@@ -940,6 +1005,34 @@ export function Training() {
         subtitle="Manage security awareness modules, track enrolments and record completions."
         actions={
           <>
+            {isPlatformAdmin && (
+              <label
+                style={{
+                  alignItems: 'center',
+                  display: 'flex',
+                  gap: 8,
+                }}
+              >
+                <span>Organization</span>
+                <select
+                  aria-label="Select organization"
+                  disabled={organizationLoading}
+                  onChange={(event) => setOrgId(event.target.value)}
+                  value={orgId ?? ''}
+                >
+                  <option value="">
+                    {organizationLoading
+                      ? 'Loading organizations...'
+                      : 'Select an organization'}
+                  </option>
+                  {organizations.map((organization) => (
+                    <option key={organization.id} value={organization.id}>
+                      {organization.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {tab === 'modules' && (
               <button
                 type="button"
@@ -1062,22 +1155,30 @@ export function Training() {
                     <BookOpen aria-hidden="true" />
                   </div>
 
-                  <h3>No training modules yet</h3>
+                  <h3>
+                    {isPlatformAdmin && !orgId
+                      ? 'Select an organization'
+                      : 'No training modules yet'}
+                  </h3>
 
                   <p>
-                    Create your first training program to get started.
+                    {isPlatformAdmin && !orgId
+                      ? 'Choose an organization above to view its training modules.'
+                      : 'Create your first training program to get started.'}
                   </p>
 
-                  <button
-                    type="button"
-                    className="ax-btn ax-btn--primary"
-                    onClick={() => navigate('/training/new')}
-                  >
-                    <Plus aria-hidden="true" />
-                    <span className="ax-btn__label">
-                      Create Training
-                    </span>
-                  </button>
+                  {(!isPlatformAdmin || orgId) && (
+                    <button
+                      type="button"
+                      className="ax-btn ax-btn--primary"
+                      onClick={() => navigate('/training/new')}
+                    >
+                      <Plus aria-hidden="true" />
+                      <span className="ax-btn__label">
+                        Create Training
+                      </span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="ax-training-grid">
