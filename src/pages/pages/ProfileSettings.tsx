@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHead } from '../../components/shell/PageHead';
+import { API_BASE_URL } from '../../api/client';
 import { getAppToken } from '../../stores/auth.store';
 import { useToastFeedback } from '../../hooks/useToastFeedback';
 
@@ -32,11 +33,6 @@ interface ProfileForm {
   bio: string;
   language: string;
 }
-
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL ||
-  'https://phishingsimulation.webandappdevelopmenttech.com'
-).replace(/\/$/, '');
 
 const PROFILE_ENDPOINT = `${API_BASE_URL}/api/auth/profile`;
 

@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { logoutUser } from '../../api/auth/auth.api';
+import { API_BASE_URL } from '../../api/client';
 import { Dropdown } from '../ui/Dropdown';
 import { useCustomizer } from '../../context/CustomizerContext';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
@@ -19,12 +20,6 @@ import { useAuthStore } from '../../stores/auth.store';
 import KnowledgeBaseDropdown from './KnowledgeBaseDropdown';
 
 const LOGIN_URL = 'https://phause.webandappdevelopmenttech.com/login';
-
-const API_BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL ||
-  import.meta.env.VITE_API_URL ||
-  'https://phishingsimulation.webandappdevelopmenttech.com'
-).replace(/\/+$/, '').replace(/\/api$/i, '');
 
 const NOTIFICATIONS_URL = `${API_BASE_URL}/api/notifications`;
 

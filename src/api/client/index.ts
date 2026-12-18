@@ -5,8 +5,8 @@ import { refreshToken } from '../auth/auth.api';
  * Phause — HTTP client.
  *
  * Thin fetch wrapper that:
- * - Uses VITE_API_URL when configured, otherwise sends requests through the
- *   same-origin /api proxy (Vite in development, Vercel in production)
+ * - Uses VITE_API_URL for backend requests, falling back to the configured
+ *   Phause API host when the variable is absent
  * - Attaches Authorization header from the token getter passed in
  * - Deduplicates identical in-flight GET requests (same URL + token)
  * - Retries once on 429 after the Retry-After delay (or 5 s fallback)
@@ -67,11 +67,10 @@ function getStatusMessage(status: number): string {
   return 'Unable to complete the request. Please try again.';
 }
 
-const configuredBase = (import.meta.env.VITE_API_URL as string | undefined)?.trim() ?? '';
-const developmentApiBase = configuredBase || 'https://phishingsimulation.webandappdevelopmenttech.com';
-export const API_BASE_URL = import.meta.env.PROD
-  ? ''
-  : developmentApiBase.replace(/\/+$/, '').replace(/\/api$/i, '');
+const configuredBase =
+  (import.meta.env.VITE_API_URL as string | undefined)?.trim() ||
+  'https://phishingsimulation.webandappdevelopmenttech.com';
+export const API_BASE_URL = configuredBase.replace(/\/+$/, '').replace(/\/api$/i, '');
 
 type TokenGetter = () => string | null;
 
