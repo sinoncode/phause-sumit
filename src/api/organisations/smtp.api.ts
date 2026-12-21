@@ -26,8 +26,19 @@ export interface OrganizationSmtpTestResult {
   testEmailTo: string;
 }
 
+export interface DomainVerificationChallenge {
+  domain: string;
+  recordName: string;
+  recordType: 'TXT';
+  recordValue: string;
+  expiresAt: string;
+}
+
 const endpoint = (organizationId: string) =>
   `/api/organizations/${encodeURIComponent(organizationId)}/smtp`;
+
+const domainsEndpoint = (organizationId: string) =>
+  `/api/organizations/${encodeURIComponent(organizationId)}/smtp/domains`;
 
 export const organizationSmtpApi = {
   get(organizationId: string): Promise<OrganizationSmtpConfiguration> {
@@ -43,5 +54,33 @@ export const organizationSmtpApi = {
 
   test(organizationId: string): Promise<OrganizationSmtpTestResult> {
     return apiClient.post(`${endpoint(organizationId)}/test`, getAppToken);
+  },
+
+  listVerifiedDomains(
+    organizationId: string,
+  ): Promise<{ verifiedDomains: string[] }> {
+    return apiClient.get(domainsEndpoint(organizationId), getAppToken);
+  },
+
+  startDomainVerification(
+    organizationId: string,
+    domain: string,
+  ): Promise<DomainVerificationChallenge> {
+    return apiClient.post(
+      `${domainsEndpoint(organizationId)}/verification`,
+      getAppToken,
+      { domain },
+    );
+  },
+
+  verifyDomain(
+    organizationId: string,
+    domain: string,
+  ): Promise<{ verified: true; domain: string; verifiedDomains: string[] }> {
+    return apiClient.post(
+      `${domainsEndpoint(organizationId)}/verification/verify`,
+      getAppToken,
+      { domain },
+    );
   },
 };

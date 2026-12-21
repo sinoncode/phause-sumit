@@ -4,6 +4,7 @@ import { useApiErrorHandler } from '../../hooks/useApiErrorHandler';
 import {
   organizationSmtpApi,
   type OrganizationSmtpConfiguration,
+  type DomainVerificationChallenge,
   type UpdateOrganizationSmtpInput,
 } from '../../api/organisations/smtp.api';
 import { useAuthStore } from '../../stores/auth.store';
@@ -50,6 +51,16 @@ export function SmtpConfiguration() {
   const [testing, setTesting] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [verifiedDomains, setVerifiedDomains] = useState<string[]>([]);
+  const [domainsLoading, setDomainsLoading] = useState(true);
+  const [domain, setDomain] = useState('');
+  const [challenge, setChallenge] =
+    useState<DomainVerificationChallenge | null>(null);
+  const [domainAction, setDomainAction] = useState<'start' | 'verify' | null>(
+    null,
+  );
+  const [domainError, setDomainError] = useState('');
+  const [domainNotice, setDomainNotice] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -74,6 +85,38 @@ export function SmtpConfiguration() {
       })
       .finally(() => {
         if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [handleApiError, organizationId]);
+
+  useEffect(() => {
+    let active = true;
+
+    if (!organizationId) {
+      setDomainError('Your organization could not be identified. Please sign in again.');
+      setDomainsLoading(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setDomainsLoading(true);
+    organizationSmtpApi.listVerifiedDomains(organizationId)
+      .then(({ verifiedDomains: domains }) => {
+        if (active) setVerifiedDomains(domains);
+      })
+      .catch((cause: unknown) => {
+        if (active) {
+          setDomainError(
+            handleApiError(cause, 'Unable to load verified email domains.'),
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setDomainsLoading(false);
       });
 
     return () => {
@@ -128,6 +171,58 @@ export function SmtpConfiguration() {
       setError(handleApiError(cause, 'SMTP test failed. Check your settings.'));
     } finally {
       setTesting(false);
+    }
+  }
+
+  async function startDomainVerification(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!organizationId) return;
+
+    const requestedDomain = domain.trim();
+    if (!requestedDomain) return;
+
+    setDomainAction('start');
+    setDomainError('');
+    setDomainNotice('');
+    try {
+      const result = await organizationSmtpApi.startDomainVerification(
+        organizationId,
+        requestedDomain,
+      );
+      setChallenge(result);
+      setDomain(result.domain);
+      setDomainNotice(
+        'Add the TXT record below at your DNS provider, then check it here.',
+      );
+    } catch (cause) {
+      setDomainError(
+        handleApiError(cause, 'Unable to create a DNS verification record.'),
+      );
+    } finally {
+      setDomainAction(null);
+    }
+  }
+
+  async function verifyDomain() {
+    if (!organizationId || !challenge) return;
+
+    setDomainAction('verify');
+    setDomainError('');
+    setDomainNotice('');
+    try {
+      const result = await organizationSmtpApi.verifyDomain(
+        organizationId,
+        challenge.domain,
+      );
+      setVerifiedDomains(result.verifiedDomains);
+      setChallenge(null);
+      setDomainNotice(`${result.domain} is verified for this organization.`);
+    } catch (cause) {
+      setDomainError(
+        handleApiError(cause, 'DNS verification failed. Check the TXT record and try again.'),
+      );
+    } finally {
+      setDomainAction(null);
     }
   }
 
@@ -315,6 +410,175 @@ export function SmtpConfiguration() {
               Loading SMTP settings…
             </p>
           )}
+        </div>
+      </section>
+
+      <section
+        className="ax-card ax-col--12"
+        aria-labelledby="domain-verification-title"
+      >
+        <div className="ax-card__header">
+          <div className="ax-card__titles">
+            <span className="ax-card__eyebrow">Recipient eligibility</span>
+            <h2 className="ax-card__title" id="domain-verification-title">
+              Verify email domains
+            </h2>
+            <p className="ax-card__subtitle">
+              Verify ownership of an organization domain before adding employees
+              with addresses from it.
+            </p>
+          </div>
+          {verifiedDomains.length > 0 && (
+            <span className="ax-badge ax-badge--success">
+              {verifiedDomains.length} verified
+            </span>
+          )}
+        </div>
+
+        <div className="ax-card__body" style={{ display: 'grid', gap: 'var(--ax-space-4)' }}>
+          {domainError && (
+            <div className="ax-alert ax-alert--danger" role="alert">
+              <div className="ax-alert__content">
+                <p className="ax-alert__message">{domainError}</p>
+              </div>
+            </div>
+          )}
+          {domainNotice && (
+            <div className="ax-alert ax-alert--info" role="status" aria-live="polite">
+              <div className="ax-alert__content">
+                <p className="ax-alert__message">{domainNotice}</p>
+              </div>
+            </div>
+          )}
+
+          <p className="ax-card__subtitle">
+            Enter a domain your organization controls. Add the generated TXT
+            record to its DNS, wait for it to propagate, then select “Check DNS
+            and verify.”
+          </p>
+
+          <form
+            onSubmit={startDomainVerification}
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
+              alignItems: 'end',
+              gap: 'var(--ax-space-4)',
+            }}
+          >
+            <label className="ax-field">
+              <span className="ax-field__label">Organization domain</span>
+              <input
+                className="ax-input"
+                type="text"
+                autoComplete="off"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="networsys.com"
+                value={domain}
+                onChange={(event) => {
+                  setDomain(event.target.value);
+                  setDomainError('');
+                  setDomainNotice('');
+                  setChallenge(null);
+                }}
+                required
+                disabled={domainsLoading || domainAction !== null}
+              />
+            </label>
+            <button
+              type="submit"
+              className="ax-btn ax-btn--primary"
+              disabled={
+                domainsLoading ||
+                domainAction !== null ||
+                !organizationId ||
+                !domain.trim()
+              }
+            >
+              <span className="ax-btn__label">
+                {domainAction === 'start'
+                  ? 'Generating TXT record…'
+                  : 'Generate DNS TXT record'}
+              </span>
+            </button>
+          </form>
+
+          {challenge && (
+            <div className="ax-alert ax-alert--info">
+              <div className="ax-alert__content" style={{ width: '100%' }}>
+                <p className="ax-alert__message">
+                  Add this TXT record at your DNS provider. Use the full record
+                  name shown below; some providers append the domain
+                  automatically.
+                </p>
+                <dl
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
+                    gap: 'var(--ax-space-3)',
+                    margin: 'var(--ax-space-4) 0',
+                  }}
+                >
+                  <div>
+                    <dt className="ax-field__label">Record type</dt>
+                    <dd style={{ margin: 0 }}>{challenge.recordType}</dd>
+                  </div>
+                  <div>
+                    <dt className="ax-field__label">Record name</dt>
+                    <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>
+                      <code>{challenge.recordName}</code>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="ax-field__label">Record value</dt>
+                    <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>
+                      <code>{challenge.recordValue}</code>
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="ax-field__label">Expires</dt>
+                    <dd style={{ margin: 0 }}>
+                      {new Date(challenge.expiresAt).toLocaleString()}
+                    </dd>
+                  </div>
+                </dl>
+                <button
+                  type="button"
+                  className="ax-btn ax-btn--secondary"
+                  onClick={() => void verifyDomain()}
+                  disabled={domainAction !== null}
+                >
+                  <span className="ax-btn__label">
+                    {domainAction === 'verify'
+                      ? 'Checking DNS…'
+                      : 'Check DNS and verify'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div aria-live="polite">
+            <h3 className="ax-card__title" style={{ fontSize: 'var(--ax-text-md)' }}>
+              Verified domains
+            </h3>
+            {domainsLoading ? (
+              <p className="ax-card__subtitle" role="status">
+                Loading verified domains…
+              </p>
+            ) : verifiedDomains.length > 0 ? (
+              <ul style={{ margin: 0, paddingLeft: '1.25rem' }}>
+                {verifiedDomains.map((verifiedDomain) => (
+                  <li key={verifiedDomain}>{verifiedDomain}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="ax-card__subtitle">
+                No email domains have been verified for this organization yet.
+              </p>
+            )}
+          </div>
         </div>
       </section>
     </>
