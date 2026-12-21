@@ -442,14 +442,14 @@ function PlanCard({ plan, isCurrent, onEdit, onDelete, canEdit, deleting }: {
           <span style={{ fontSize: 'var(--ax-text-3xl)', fontWeight: 'var(--ax-weight-bold)', color: 'var(--ax-text-strong)', fontVariantNumeric: 'tabular-nums' }}>{currencySymbol[plan.currency] ?? `${plan.currency} `}{plan.price.toLocaleString()}</span>
           <span style={{ fontSize: 'var(--ax-text-sm)', color: 'var(--ax-text-muted)' }}>/ {plan.billingCycle || 'month'}</span>
         </div>
-        {/* <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8 }}>
           {[
-            ['Campaigns', plan.maxCampaigns],
-            ['Campaigns / day', plan.maxCampaignsPerDay],
-            ['Users', plan.maxUsers],
-            ['Trial days', plan.trialDays],
-          ].map(([label, value]) => <div key={String(label)} style={{ padding: '9px 10px', borderRadius: 9, background: 'var(--ax-surface-subtle)' }}><div style={{ color: 'var(--ax-text-muted)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '.04em' }}>{label}</div><div style={{ marginTop: 3, fontWeight: 700, color: 'var(--ax-text-strong)', fontVariantNumeric: 'tabular-nums' }}>{value === null ? 'Unlimited' : Number(value).toLocaleString()}</div></div>)}
-        </div> */}
+            ['Campaigns', plan.maxCampaigns == null || plan.maxCampaigns === 0 ? 'Unlimited' : plan.maxCampaigns.toLocaleString()],
+            ['Campaigns / day', plan.maxCampaignsPerDay == null || plan.maxCampaignsPerDay === 0 ? 'Unlimited' : plan.maxCampaignsPerDay.toLocaleString()],
+            ['Users', plan.maxUsers == null || plan.maxUsers === 0 ? 'Unlimited' : plan.maxUsers.toLocaleString()],
+            ['Trial days', plan.trialDays.toLocaleString()],
+          ].map(([label, value]) => <div key={label} style={{ padding: '9px 10px', borderRadius: 9, background: 'var(--ax-surface-subtle)' }}><div style={{ color: 'var(--ax-text-muted)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '.04em' }}>{label}</div><div style={{ marginTop: 3, fontWeight: 700, color: 'var(--ax-text-strong)', fontVariantNumeric: 'tabular-nums' }}>{value}</div></div>)}
+        </div>
         {entries.length > 0 && <div><p style={{ margin: '0 0 9px', color: 'var(--ax-text-muted)', fontSize: 'var(--ax-text-xs)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.06em' }}>Included features</p><ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>{entries.map(([key, value]) => <li key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, fontSize: 'var(--ax-text-sm)' }}><span style={{ color: 'var(--ax-text)' }}>{featureLabel(key)}</span><FeatureValueView value={value} /></li>)}</ul></div>}
         <a href={getPlanCheckoutUrl(plan.id)} className={`ax-btn ax-btn--block${isCurrent ? ' ax-btn--secondary' : ' ax-btn--primary'}`} style={{ marginTop: 'auto', textDecoration: 'none', justifyContent: 'center' }}>{IC_STRIPE}<span className="ax-btn__label">{isCurrent ? 'View subscription' : 'Subscribe'}</span></a>
       </div>
