@@ -61,6 +61,11 @@ import {
 import './TrainingCreate.css';
 
 
+import {
+  listEmployeesForOrganization,
+} from '../../api/employees/employees.api';
+
+
 
 /* =========================================================
 
@@ -91,6 +96,8 @@ type MaterialType = 'video' | 'pdf' | 'image';
 interface Employee {
 
   id: string;
+
+  organisationId?: string;
 
   name: string;
 
@@ -599,7 +606,15 @@ function validateQuestion(question: Question): string | null {
 }
 
 
+function isValidMaterialUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
 
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
 function validateForm(form: TrainingForm): string | null {
   if (!form.title.trim()) return 'Training title is required.';
   if (!form.category.trim()) return 'Training category is required.';
@@ -693,10 +708,14 @@ function validateForm(form: TrainingForm): string | null {
 
 
     if (!material.file && !material.url.trim()) {
+  return `Please upload a file or provide a link for "${material.title}".`;
+}
 
-      return `Please upload a file for "${material.title}".`;
-
-    }
+if (material.url.trim() && !material.file) {
+  if (!isValidMaterialUrl(material.url.trim())) {
+    return `Please enter a valid URL for "${material.title}".`;
+  }
+}
 
 
 
@@ -861,77 +880,64 @@ export function TrainingCreate() {
 
 
 
-  useEffect(() => {
+useEffect(() => {
+  let active = true;
 
-    const tenantId = isPlatformAdmin ? selectedOrganizationId : orgId;
+  const loadEmployees = async () => {
+    try {
+      setEmployeeLoading(true);
+      setEmployeeError('');
 
-    let active = true;
+      if (isPlatformAdmin) {
+        // 1. Fetch all organizations
+        const loadedOrganizations = await listAdminOrganizations();
 
+        if (!active) return;
 
+        setOrganizations(loadedOrganizations);
 
-    setEmployeeError('');
+        // 2. Fetch employees from every organization
+        const employeesByOrganization = await Promise.all(
+          loadedOrganizations.map((organization) =>
+            listEmployeesForOrganization(organization.id),
+          ),
+        );
 
-    setEmployees([]);
+        if (!active) return;
 
-    setEmployeeLoading(Boolean(tenantId));
+        // 3. Combine all employees
+        const allEmployees = employeesByOrganization.flat();
 
+        setEmployees(allEmployees);
+      } else {
+        // Tenant users continue using the existing tenant-specific method
+        const loadedEmployees = await fetchEmployees(orgId);
 
+        if (!active) return;
 
-    if (!tenantId) {
+        setEmployees(loadedEmployees);
+      }
+    } catch (error) {
+      if (active) {
+        setEmployeeError(
+          error instanceof Error
+            ? error.message
+            : 'Unable to load employees.',
+        );
+      }
+    } finally {
+      if (active) {
+        setEmployeeLoading(false);
+      }
+    }
+  };
 
-      setEmployeeLoading(false);
+  loadEmployees();
 
-      return () => {
-
-        active = false;
-
-      };
-
-    }
-
-
-
-    if (isPlatformAdmin) setOrgId(tenantId);
-
-
-
-    fetchEmployees(tenantId)
-
-      .then((data) => {
-
-        if (active) setEmployees(data);
-
-      })
-
-      .catch((err) => {
-
-        if (active) {
-
-          setEmployeeError(
-
-            err instanceof Error ? err.message : 'Unable to load employees.',
-
-          );
-
-        }
-
-      })
-
-      .finally(() => {
-
-        if (active) setEmployeeLoading(false);
-
-      });
-
-
-
-    return () => {
-
-      active = false;
-
-    };
-
-  }, [isPlatformAdmin, orgId, selectedOrganizationId, setOrgId]);
+  return () => {
+    active = false;
+  };
+}, [isPlatformAdmin, orgId]);
 
 
 
@@ -950,6 +956,17 @@ export function TrainingCreate() {
   );
 
 
+const organizationEmployees = useMemo(() => {
+  if (!isPlatformAdmin || selectedOrganizationId === 'all') {
+    return employees;
+  }
+
+  return employees.filter(
+    (employee) =>
+      employee.organisationId === selectedOrganizationId,
+  );
+}, [employees, selectedOrganizationId, isPlatformAdmin]);
+
 
   const filteredEmployees = useMemo(() => {
 
@@ -957,7 +974,7 @@ export function TrainingCreate() {
 
 
 
-    return employees.filter((employee) => {
+    return organizationEmployees.filter((employee) => {
 
       const matches =
 
@@ -975,7 +992,7 @@ export function TrainingCreate() {
 
     });
 
-  }, [employees, employeeSearch, form.employeeIds]);
+  }, [organizationEmployees, employeeSearch, form.employeeIds]);
 
 
 
@@ -1304,6 +1321,7 @@ function handleBannerUpload(file?: File) {
         let contentRef = material.url.trim();
 
         if (material.file) {
+          contentRef = await uploadMaterial(material.file, tenantId);
           setUploadStatus(
             'Uploading ' + material.title + ' (' + (index + 1) + '/' + form.materials.length + ')',
           );
@@ -1467,54 +1485,21 @@ function handleBannerUpload(file?: File) {
               <Field label="Organization" required>
 
                 <select
+  className="training-builder__input"
+  value={selectedOrganizationId}
+  onChange={(event) => {
+    setSelectedOrganizationId(event.target.value);
+  }}
+  disabled={organizationLoading}
+>
+  <option value="all">All Organizations</option>
 
-                  className="training-builder__input"
-
-                  value={selectedOrganizationId}
-
-                  disabled={organizationLoading || busy}
-
-                  onChange={(event) => {
-
-                    const nextOrganizationId = event.target.value;
-
-                    setSelectedOrganizationId(nextOrganizationId);
-
-                    setOrgId(nextOrganizationId);
-
-                    setEmployees([]);
-
-                    setForm((current) => ({ ...current, employeeIds: [] }));
-
-                    setEmployeeError('');
-
-                    setError('');
-
-                  }}
-
-                >
-
-                  <option value="">
-
-                    {organizationLoading
-
-                      ? 'Loading organizations...'
-
-                      : 'Select an organization'}
-
-                  </option>
-
-                  {organizations.map((organization) => (
-
-                    <option key={organization.id} value={organization.id}>
-
-                      {organization.name}
-
-                    </option>
-
-                  ))}
-
-                </select>
+  {organizations.map((organization) => (
+    <option key={organization.id} value={organization.id}>
+      {organization.name}
+    </option>
+  ))}
+</select>
 
                 {organizationError && (
 
@@ -2995,7 +2980,64 @@ function MaterialEditor({
           <em>Browse files</em>
 
         </label>
+<div className="training-builder__link-field">
+  <div className="training-builder__link-divider">
+    <span>OR USE AN EXTERNAL LINK</span>
+  </div>
 
+  <Field
+    label={`${material.type.toUpperCase()} URL`}
+    hint={
+      material.type === 'video'
+        ? 'Paste a direct video URL or a supported YouTube/Vimeo link.'
+        : material.type === 'pdf'
+          ? 'Paste a publicly accessible PDF URL.'
+          : 'Paste a publicly accessible image URL.'
+    }
+  >
+    <input
+      type="url"
+      className="training-builder__input"
+      value={material.url}
+      disabled={disabled}
+      placeholder={
+        material.type === 'video'
+          ? 'https://www.youtube.com/watch?v=...'
+          : material.type === 'pdf'
+            ? 'https://example.com/document.pdf'
+            : 'https://example.com/image.jpg'
+      }
+      onChange={(event) => {
+        const url = event.target.value;
+
+        onChange((current) => ({
+          ...current,
+          url,
+          file: null,
+        }));
+      }}
+    />
+  </Field>
+
+  {material.url.trim() && (
+    <div className="training-builder__link-preview">
+      <CheckCircle2 size={17} />
+
+      <span>
+        External link added
+      </span>
+
+      <a
+        href={material.url}
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        Test link
+        <ArrowUpRight size={14} />
+      </a>
+    </div>
+  )}
+</div>
 
 
         {preview && material.type === 'image' && (

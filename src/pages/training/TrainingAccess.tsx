@@ -14,6 +14,51 @@ type Question = {
   correctAnswerText: string;
 };
 
+
+function getYouTubeEmbedUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+
+    let videoId = '';
+
+    if (url.hostname.includes('youtu.be')) {
+      videoId = url.pathname.split('/').filter(Boolean)[0] ?? '';
+    } else if (url.hostname.includes('youtube.com')) {
+      videoId =
+        url.searchParams.get('v') ??
+        url.pathname.match(/\/(?:embed|shorts)\/([^/?]+)/)?.[1] ??
+        '';
+    }
+
+    return videoId
+      ? `https://www.youtube.com/embed/${videoId}`
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function getVimeoEmbedUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+
+    if (!url.hostname.includes('vimeo.com')) {
+      return null;
+    }
+
+    const videoId = url.pathname
+      .split('/')
+      .filter(Boolean)
+      .find((part) => /^\d+$/.test(part));
+
+    return videoId
+      ? `https://player.vimeo.com/video/${videoId}`
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function TrainingAccess() {
   const { token = '' } = useParams();
   const [loading, setLoading] = useState(true);
@@ -124,24 +169,115 @@ export default function TrainingAccess() {
         <h1>{String(access.module.title ?? access.module.name ?? 'Security training')}</h1>
         <p>{String(access.module.description ?? '')}</p>
 
-        {materials.map((material, index) => (
-          <section key={`${material.title}-${index}`} style={{ marginTop: 24 }}>
-            <h2>{material.title}</h2>
-            {material.type === 'video' ? (
-              <video controls src={material.contentRef} style={{ width: '100%' }} />
-            ) : material.type === 'image' ? (
-              <img
-                alt={material.title}
-                src={material.contentRef}
-                style={{ maxWidth: '100%' }}
+      {materials.map((material, index) => {
+  const youtubeUrl = getYouTubeEmbedUrl(material.contentRef);
+  const vimeoUrl = getVimeoEmbedUrl(material.contentRef);
+
+  return (
+    <section
+      key={`${material.title}-${index}`}
+      style={{
+        marginTop: 28,
+        padding: 22,
+        background: '#101f2c',
+        border: '1px solid rgba(255,255,255,0.08)',
+        borderRadius: 16,
+      }}
+    >
+      <h2 style={{ marginTop: 0, marginBottom: 16 }}>
+        {material.title}
+      </h2>
+
+      {material.type === 'video' && (
+        <>
+          {youtubeUrl || vimeoUrl ? (
+            <div
+              style={{
+                position: 'relative',
+                width: '100%',
+                aspectRatio: '16 / 9',
+                overflow: 'hidden',
+                borderRadius: 12,
+              }}
+            >
+              <iframe
+                src={youtubeUrl || vimeoUrl || ''}
+                title={material.title}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  border: 0,
+                }}
               />
-            ) : (
-              <a href={material.contentRef} target="_blank" rel="noreferrer">
-                Open PDF
-              </a>
-            )}
-          </section>
-        ))}
+            </div>
+          ) : (
+            <video
+              controls
+              preload="metadata"
+              src={material.contentRef}
+              style={{
+                display: 'block',
+                width: '100%',
+                maxHeight: 520,
+                borderRadius: 12,
+                background: '#000',
+              }}
+            >
+              Your browser does not support video playback.
+            </video>
+          )}
+        </>
+      )}
+
+      {material.type === 'image' && (
+        <img
+          alt={material.title}
+          src={material.contentRef}
+          loading="lazy"
+          style={{
+            display: 'block',
+            maxWidth: '100%',
+            maxHeight: 650,
+            objectFit: 'contain',
+            borderRadius: 12,
+          }}
+        />
+      )}
+
+      {material.type === 'pdf' && (
+        <div>
+          <iframe
+            src={material.contentRef}
+            title={material.title}
+            style={{
+              width: '100%',
+              height: 650,
+              border: 0,
+              borderRadius: 12,
+              background: '#fff',
+            }}
+          />
+
+          <a
+            href={material.contentRef}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+              display: 'inline-flex',
+              marginTop: 12,
+              color: '#93c5fd',
+              textDecoration: 'none',
+            }}
+          >
+            Open PDF in a new tab
+          </a>
+        </div>
+      )}
+    </section>
+  );
+})}
 
         {questions.map((question, index) => (
           <section
