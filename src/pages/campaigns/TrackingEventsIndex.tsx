@@ -265,7 +265,7 @@ export function TrackingEventsIndex() {
               >
                 {!campaigns.length && <option value="">Loading campaigns…</option>}
                 {campaigns.map((c) => (
-                  <option key={c.id} value={c.id}>{c.name} ({c.id})</option>
+                  <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
             </div>

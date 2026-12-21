@@ -71,17 +71,6 @@ const QUICK_LINKS = [
   },
 ];
 
-const FREE_RESOURCES = [
-  {
-    label: 'Free Cyber Security Posters',
-    url: '#',
-  },
-  {
-    label: 'Free Cyber Security Wallpapers',
-    url: '#',
-  },
-];
-
 function ArrowIcon() {
   return (
     <svg
@@ -201,7 +190,7 @@ export default function KnowledgeBaseDropdown() {
             <div className="kb-articles">
               {ARTICLES.map((article, index) => (
                 <a
-                  href={article.url}
+                  href={article.url ?? '#'}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="kb-article"

@@ -15,6 +15,7 @@ import {
 import {
   createTrainingModule,
   listTrainingModules,
+  listAllAdminTrainingModules,
   listTrainingEnrolments,
   recordTrainingCompletion,
   listCompletionsForEmployee,
@@ -185,6 +186,19 @@ function ModalWrap({
 // Training card
 // ─────────────────────────────────────────────────────────────
 
+function getTrainingScope(module: TrainingModule) {
+  const moduleData = module as TrainingModule & {
+    isGlobal?: boolean;
+    organizationId?: string | null;
+  };
+
+  const isGlobal =
+    moduleData.isGlobal === true ||
+    !moduleData.organizationId;
+
+  return isGlobal ? 'GLOBAL' : 'CUSTOM';
+}
+
 function TrainingCard({
   module,
   onConfigure,
@@ -197,13 +211,18 @@ function TrainingCard({
   onDelete: () => void;
 }) {
   const theme = getTrainingTheme(module.title);
-
+const scope = getTrainingScope(module);
   return (
     <article className="ax-training-card">
       <div
         className="ax-training-card__banner"
         style={{ background: theme.background }}
       >
+        <span
+  className={`ax-training-scope ax-training-scope--${scope.toLowerCase()}`}
+>
+  {scope}
+</span>
         {(module.banner || module.thumbnailUrl) && (
           <img
             className="ax-training-card__banner-image"
@@ -869,7 +888,11 @@ export function Training() {
     let active = true;
     setModLoading(true);
     setEnrolLoading(true);
-    listTrainingModules()
+    const moduleRequest = isPlatformAdmin && orgId === 'all'
+      ? listAllAdminTrainingModules(organizations.map((organization) => organization.id))
+      : listTrainingModules();
+
+    moduleRequest
       .then((data) => {
         if (active) setModules(data);
       })
@@ -883,6 +906,11 @@ export function Training() {
       .finally(() => {
         if (active) setModLoading(false);
       });
+    if (isPlatformAdmin && orgId === 'all') {
+      setEnrolments([]);
+      setEnrolLoading(false);
+      return;
+    }
 
     listTrainingEnrolments()
       .then((data) => {
@@ -902,7 +930,7 @@ export function Training() {
     return () => {
       active = false;
     };
-  }, [handleApiError, isPlatformAdmin, orgId, organizationLoading, setLoadError]);
+  }, [handleApiError, isPlatformAdmin, orgId, organizationLoading, organizations, setLoadError]);
 
   function onModuleSaved(module: TrainingModule) {
     setModules((previous) => [module, ...previous]);
@@ -976,6 +1004,55 @@ export function Training() {
 
   return (
     <>
+
+    <style>
+      {
+        `
+        .ax-training-card__banner {
+  position: relative;
+}
+
+.ax-training-scope {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 11px;
+  border-radius: 7px;
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: 0.8px;
+  line-height: 1;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.ax-training-scope--global {
+  color: #b8ffe0;
+  background: rgba(10, 110, 75, 0.35);
+  border: 1px solid rgba(184, 255, 224, 0.4);
+}
+
+.ax-training-scope--custom {
+  color: #dceaff;
+  background: rgba(30, 80, 150, 0.4);
+  border: 1px solid rgba(180, 210, 255, 0.4);
+}
+
+.training-filter-select {
+  width: auto;
+  min-width: 135px;
+  max-width: 175px;
+  height: 38px;   
+  font-size: var(--ax-text-xs);
+}
+
+        `
+      }
+    </style>
       {modal === 'create-module' && (
         <CreateModuleModal
           onClose={() => setModal(null)}
@@ -1013,24 +1090,30 @@ export function Training() {
                   gap: 8,
                 }}
               >
-                <span>Organization</span>
+                {/* <span>Organization</span> */}
                 <select
-                  aria-label="Select organization"
-                  disabled={organizationLoading}
-                  onChange={(event) => setOrgId(event.target.value)}
-                  value={orgId ?? ''}
-                >
-                  <option value="">
-                    {organizationLoading
-                      ? 'Loading organizations...'
-                      : 'Select an organization'}
-                  </option>
-                  {organizations.map((organization) => (
-                    <option key={organization.id} value={organization.id}>
-                      {organization.name}
-                    </option>
-                  ))}
-                </select>
+  aria-label="Select organization"
+  disabled={organizationLoading}
+  className="ax-select training-filter-select px-5"
+  onChange={(event) => setOrgId(event.target.value)}
+  value={orgId ?? ''}
+>
+  <option value="">
+    {organizationLoading
+      ? 'Loading organizations...'
+      : 'Select an organization'}
+  </option>
+
+  <option value="all">
+    All Organizations
+  </option>
+
+  {organizations.map((organization) => (
+    <option key={organization.id} value={organization.id}>
+      {organization.name}
+    </option>
+  ))}
+</select>
               </label>
             )}
             {tab === 'modules' && (

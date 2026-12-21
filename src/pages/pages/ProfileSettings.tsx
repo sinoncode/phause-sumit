@@ -59,13 +59,6 @@ const TABS: { key: Tab; label: string; icon: ReactNode }[] = [
   },
 ];
 
-const NOTIFICATION_ROWS = [
-  { title: 'New comment', sub: 'When someone replies to you' },
-  { title: 'Mentions', sub: "When you're @mentioned" },
-  { title: 'Weekly digest', sub: 'Summary of your activity' },
-  { title: 'Billing & receipts', sub: 'Invoices and payment alerts' },
-  { title: 'Security alerts', sub: 'New sign-ins and changes' },
-];
 
 const EMPTY_FORM: ProfileForm = {
   firstName: '',
@@ -178,13 +171,6 @@ const [changingPassword, setChangingPassword] = useState(false);
 const [notificationMessage, setNotificationMessage] = useToastFeedback('', 'success');
 const [creatingNotification, setCreatingNotification] = useState(false);
 
-  const [notifications, setNotifications] = useState<Record<string, { email: boolean; push: boolean; app: boolean }>>(
-    Object.fromEntries(NOTIFICATION_ROWS.map((row) => [row.title, {
-      email: true,
-      push: row.title === 'New comment' || row.title === 'Mentions' || row.title === 'Security alerts',
-      app: row.title !== 'Weekly digest',
-    }]))
-  );
 
 const isNotificationAdmin = ['org_admin', 'super_admin', 'admin'].includes(
   (profile?.role || '').toLowerCase()
@@ -394,12 +380,6 @@ const createNotification = async () => {
     setSaved(false);
   };
 
-  const toggleNotification = (title: string, channel: 'email' | 'push' | 'app') => {
-    setNotifications((current) => ({
-      ...current,
-      [title]: { ...current[title], [channel]: !current[title][channel] },
-    }));
-  };
 
   const barClass = (threshold: number) =>
     `ax-strength__bar${score >= threshold ? ' is-weak' : ''}${score >= 3 ? ' is-medium' : ''}${score >= 4 ? ' is-strong' : ''}`;

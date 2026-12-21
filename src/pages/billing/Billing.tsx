@@ -13,9 +13,12 @@ import {
   listAdminBillingPlans,
   createBillingPlan,
   deleteBillingPlan,
-  cancelSubscription,
+  listPaymentGateways,
+  createCheckoutSession,
   type BillingPlan,
+  type PaymentProvider,
 } from '../../api/billing/billing.api';
+import { PaymentGatewayChooser } from './PaymentGatewayChooser';
 import { apiClient, ApiError } from '../../api/client';
 import { useApiErrorHandler } from '../../hooks/useApiErrorHandler';
 import { useAuthStore, getAppToken, getAdminToken } from '../../stores/auth.store';
@@ -157,7 +160,6 @@ const IC_EDIT = <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stro
 const IC_CHECK = <svg viewBox="0 0 24 24" width={15} height={15} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m5 12 5 5L20 7" /></svg>;
 const IC_CROSS = <svg viewBox="0 0 24 24" width={15} height={15} fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>;
 const IC_STRIPE = <svg className="ax-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.5 9.5c0-1.1.9-2 2-2H13a2 2 0 0 1 0 4h-1a2 2 0 0 0 0 4H14"/></svg>;
-const IC_CANCEL = <svg className="ax-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>;
 
 const SUB_STATUS: Record<string, { bg: string; fg: string; label: string }> = {
   active: { bg: 'color-mix(in oklch,var(--ax-viz-emerald) 15%,transparent)', fg: 'var(--ax-viz-emerald)', label: 'Active' },
@@ -378,6 +380,7 @@ function CreatePlanModal({ onClose, onSave }: { onClose: () => void; onSave: (p:
       const created = await createBillingPlan({
         name, description, priceMonthly: price, priceCurrency: currency,
         features, maxEmployees: null, maxCampaigns: null,
+        maxCampaignsPerDay: null, apiQuotaMonthly: null,
       });
       onSave(created);
     } finally { setSaving(false); }
@@ -454,10 +457,8 @@ function PlanCard({ plan, isCurrent, onEdit, onDelete, canEdit, deleting }: {
   );
 }
 
-function SubscriptionCard({ sub, onCancel, cancelling }: {
+function SubscriptionCard({ sub }: {
   sub: CurrentSubscriptionView;
-  onCancel: () => void;
-  cancelling: boolean;
 }) {
   const fmt = (iso: string) => {
     const date = new Date(iso);
@@ -466,16 +467,9 @@ function SubscriptionCard({ sub, onCancel, cancelling }: {
       : date.toLocaleDateString('en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
   };
   const plan = sub.plan;
-  const usage = sub.usage;
   const symbols: Record<string, string> = { USD: '$', EUR: '€', GBP: '£', INR: '₹', CHF: 'CHF ' };
   const currency = String(plan.currency || 'USD').toUpperCase();
   const price = `${symbols[currency] ?? `${currency} `}${Number(plan.price ?? 0).toLocaleString()}`;
-  const usageItems = usage ? [
-    { label: 'Campaigns', used: usage.usedCampaigns, limit: usage.maxCampaigns },
-    { label: 'Campaigns today', used: usage.usedCampaignsToday, limit: usage.maxCampaignsPerDay },
-    { label: 'Users', used: usage.usedUsers, limit: usage.maxUsers },
-    { label: 'Monthly API requests', used: usage.usedApiRequests, limit: usage.monthlyApiQuota },
-  ] : [];
 
   return (
     <div className="ax-card ax-card--filled">
@@ -564,7 +558,9 @@ export function Billing() {
   const [editingPlan, setEditingPlan] = useState<AdminPlan | null>(null);
   const [planToDelete, setPlanToDelete] = useState<AdminPlan | null>(null);
   const [deletingPlanId, setDeletingPlanId] = useState<string | null>(null);
-  const [cancelling, setCancelling] = useState(false);
+  const [checkingOut, setCheckingOut] = useState<string | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<BillingPlan | null>(null);
+  const [paymentProviders, setPaymentProviders] = useState<PaymentProvider[]>([]);
   const [toast, setToast] = useToastFeedback('', 'auto');
   const [loadError, setLoadError] = useToastFeedback('', 'error');
   const handleApiError = useApiErrorHandler();
@@ -598,6 +594,15 @@ export function Billing() {
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canEditPlans]);
+
+  useEffect(() => {
+    if (canEditPlans) return;
+    let alive = true;
+    listPaymentGateways()
+      .then((providers) => { if (alive) setPaymentProviders(providers); })
+      .catch(() => { if (alive) setPaymentProviders([]); });
+    return () => { alive = false; };
   }, [canEditPlans]);
 
   function showToast(message: string) {
@@ -649,58 +654,6 @@ export function Billing() {
       setCheckingOut(null);
       setSelectedPlan(null);
     }
-  }
-
-  async function handlePlanSelection(plan: BillingPlan) {
-    if (sub?.status === 'active' && sub.gatewaySubscriptionId) {
-      if (plan.priceMonthly <= 0) {
-        showToast('Cancel the current paid subscription before moving to the Free plan.');
-        return;
-      }
-      if (sub.gatewayProvider !== 'stripe') {
-        showToast(`Plan changes for ${sub.gatewayProvider ?? 'this provider'} are not supported in-app. Contact support or manage the subscription with the provider.`);
-        return;
-      }
-      setChangingPlan(true);
-      try {
-        await changeBillingPlan(plan.id);
-        showToast('Plan change requested. Your subscription updates after Stripe confirms payment.');
-      } catch (error) {
-        showToast(error instanceof Error ? error.message : 'Unable to change plan.');
-      } finally {
-        setChangingPlan(false);
-      }
-      return;
-    }
-
-    if (plan.priceMonthly <= 0) {
-      setChangingPlan(true);
-      try {
-        await selectFreeBillingPlan(plan.id);
-        setSub(await getCurrentSubscription());
-        showToast('Free plan selected.');
-      } catch (error) {
-        showToast(error instanceof Error ? error.message : 'Unable to select plan.');
-      } finally {
-        setChangingPlan(false);
-      }
-      return;
-    }
-    setSelectedPlan(plan);
-  }
-
-  async function handleCancel() {
-    if (!window.confirm('Are you sure you want to cancel your subscription? It will remain active until the end of the billing period.')) return;
-    if (!sub) return;
-    setCancelling(true);
-    try {
-      await cancelSubscription(sub.id);
-      const refreshed = await apiClient.get<CurrentSubscriptionApiResponse>('/api/subscriptions/current', getAppToken);
-      setSub(normalizeCurrentSubscription(refreshed));
-      showToast('Subscription cancellation request processed successfully.');
-    } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Failed to cancel subscription.');
-    } finally { setCancelling(false); }
   }
 
   const currentPlanId = sub && ['active', 'trialing', 'past_due'].includes(sub.status) ? sub.planId : null;
@@ -767,12 +720,21 @@ export function Billing() {
   }
 
   return <>
+    {selectedPlan && (
+      <PaymentGatewayChooser
+        planName={selectedPlan.name}
+        providers={paymentProviders}
+        checkingOut={checkingOut === selectedPlan.id}
+        onChoose={(provider) => void handleCheckout(selectedPlan, provider)}
+        onClose={() => setSelectedPlan(null)}
+      />
+    )}
     {showCreate && <CreatePlanModal onClose={() => setShowCreate(false)} onSave={onPlanCreated} />}
     {editingPlan && canEditPlans && <PlanEditorModal plan={editingPlan} onClose={() => setEditingPlan(null)} onSaved={onPlanUpdated} />}
     {toast && <div role="status" aria-live="polite" style={{ position: 'fixed', bottom: 'var(--ax-space-6)', right: 'var(--ax-space-6)', zIndex: 2000, background: 'var(--ax-surface-raised)', border: '1px solid var(--ax-border)', borderRadius: 'var(--ax-radius-lg)', padding: 'var(--ax-space-3) var(--ax-space-5)', boxShadow: 'var(--ax-shadow-lg)', fontSize: 'var(--ax-text-sm)', color: 'var(--ax-text-strong)' }}>{toast}</div>}
     <PageHead title="Billing & Plans" subtitle="Manage your subscription and available billing plans." actions={canEditPlans ? <button type="button" className="ax-btn ax-btn--secondary" onClick={() => setShowCreate(true)}>{IC_PLUS}<span className="ax-btn__label">Create Plan</span></button> : undefined} />
     {loadError && <div role="alert" className="ax-alert ax-alert--danger"><p className="ax-alert__message">{loadError}</p></div>}
-    {loading ? <div className="ax-skeleton" style={{ width: '100%', height: 120, borderRadius: 'var(--ax-radius-xl)', marginBottom: 'var(--ax-space-6)' }} /> : sub ? <div style={{ marginBottom: 'var(--ax-space-6)' }}><SubscriptionCard sub={sub} onCancel={handleCancel} cancelling={cancelling} /></div> : null}
+    {loading ? <div className="ax-skeleton" style={{ width: '100%', height: 120, borderRadius: 'var(--ax-radius-xl)', marginBottom: 'var(--ax-space-6)' }} /> : sub ? <div style={{ marginBottom: 'var(--ax-space-6)' }}><SubscriptionCard sub={sub} /></div> : null}
     <div style={{ marginBottom: 'var(--ax-space-4)' }}>
       <h2 style={{ margin: 0, fontSize: 'var(--ax-text-xl)', fontWeight: 'var(--ax-weight-semibold)', color: 'var(--ax-text-strong)' }}>Available Plans</h2>
       <p style={{ margin: '4px 0 0', fontSize: 'var(--ax-text-sm)', color: 'var(--ax-text-muted)' }}>Compare plan limits and features. Subscribe opens checkout for the selected plan.</p>

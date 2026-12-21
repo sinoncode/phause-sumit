@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { PageHead } from "../../components/shell/PageHead";
 // import { useAuthStore } from "../../stores/auth.store";
 import {
@@ -1667,6 +1667,9 @@ export function Templates({
   const [modal, setModal] = useState<ModalState>(null);
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const handleApiError = useApiErrorHandler();
+const [isLoading, setIsLoading] = useState(true);
+
+
   useEffect(() => {
     let isMounted = true;
 
@@ -1707,12 +1710,39 @@ export function Templates({
     };
   }, []);
 
-  useEffect(() => {
-    listTemplates().then(setTemplates).catch((err: unknown) => {
-      setLoadError(handleApiError(err, 'Unable to load templates.'));
-    });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+ useEffect(() => {
+  let isMounted = true;
+
+  const fetchTemplates = async () => {
+    setIsLoading(true);
+
+    try {
+      const data = await listTemplates();
+
+      if (isMounted) {
+        setTemplates(data);
+      }
+    } catch (err: unknown) {
+      if (isMounted) {
+        setLoadError(
+          handleApiError(err, "Unable to load templates.")
+        );
+      }
+    } finally {
+      if (isMounted) {
+        setIsLoading(false);
+      }
+    }
+  };
+
+  void fetchTemplates();
+
+  return () => {
+    isMounted = false;
+  };
+
+// eslint-disable-next-line react-hooks/exhaustive-deps
+}, []);
 
   const createTemplate = async (values: TemplateFormValues) => {
     try {
@@ -1797,6 +1827,87 @@ export function Templates({
     ((userRole === "org_user" || permissions.includes("org_admin")) &&
       hasCustomTemplates === true);
   const theme = themeResolved === "dark" ? "dark" : "light";
+
+function TemplateSkeleton({ viewMode }: { viewMode: "grid" | "list" }) {
+  if (viewMode === "grid") {
+    return (
+      <div className="tpl-grid tpl-skeleton-grid" aria-label="Loading templates">
+        {Array.from({ length: 6 }).map((_, index) => (
+          <article className="tpl-card tpl-skeleton-card" key={index}>
+            <div className="tpl-card__preview tpl-skeleton-shimmer" />
+
+            <div className="tpl-card__body">
+              <div className="tpl-skeleton-line tpl-skeleton-title" />
+
+              <div className="tpl-skeleton-line tpl-skeleton-subject" />
+
+              <div className="tpl-skeleton-meta">
+                <span className="tpl-skeleton-pill" />
+                <span className="tpl-skeleton-pill" />
+                <span className="tpl-skeleton-pill" />
+              </div>
+
+              <div className="tpl-skeleton-actions">
+                <span className="tpl-skeleton-button" />
+                <span className="tpl-skeleton-button" />
+                <span className="tpl-skeleton-button tpl-skeleton-button--primary" />
+                <span className="tpl-skeleton-button" />
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="tpl-list tpl-skeleton-list" aria-label="Loading templates">
+      <table className="ax-table">
+        <thead className="ax-table__head">
+          <tr>
+            {[
+              "Name",
+              "Subject",
+              "Lure type",
+              "Category",
+              "Difficulty",
+              "Shared",
+              "Premium",
+              "Disclaimer",
+              "Actions",
+            ].map((heading) => (
+              <th className="ax-table__th" key={heading}>
+                {heading}
+              </th>
+            ))}
+          </tr>
+        </thead>
+
+        <tbody>
+          {Array.from({ length: 7 }).map((_, rowIndex) => (
+            <tr className="ax-table__row" key={rowIndex}>
+              {Array.from({ length: 9 }).map((_, colIndex) => (
+                <td className="ax-table__td" key={colIndex}>
+                  <span
+                    className={`tpl-skeleton-line ${
+                      colIndex === 0
+                        ? "tpl-skeleton-table-name"
+                        : colIndex === 1
+                          ? "tpl-skeleton-table-subject"
+                          : colIndex === 8
+                            ? "tpl-skeleton-table-actions"
+                            : "tpl-skeleton-table-cell"
+                    }`}
+                  />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
   return (
     <>
@@ -1968,9 +2079,9 @@ export function Templates({
         }
 
         .tpl-chip--custom {
-          border-color: #ffcc00;
-          background: #ffcc0074;
-          color: #745d00;
+          border-color: var(--ax-warning-100);
+          background: var(--ax-warning-50);
+          color: var(--ax-warning-500);
         }
         .tpl-card__actions {
           display: grid;
@@ -2256,18 +2367,182 @@ export function Templates({
           .tpl-card:hover,
           .tpl-choice__option:not(:disabled):hover { transform: none; }
         }
+
+        /* =========================================
+   TEMPLATE SKELETON LOADING
+========================================= */
+
+.tpl-skeleton-grid {
+  animation: tpl-skeleton-enter 0.3s ease both;
+}
+
+.tpl-skeleton-card {
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.tpl-skeleton-shimmer,
+.tpl-skeleton-line,
+.tpl-skeleton-pill,
+.tpl-skeleton-button {
+  position: relative;
+  overflow: hidden;
+  background: var(--ax-surface-subtle);
+  border-radius: var(--ax-radius-sm);
+}
+
+.tpl-skeleton-shimmer::after,
+.tpl-skeleton-line::after,
+.tpl-skeleton-pill::after,
+.tpl-skeleton-button::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--ax-border) 65%, white),
+    transparent
+  );
+  animation: tpl-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+/* Grid preview */
+
+.tpl-skeleton-card .tpl-card__preview {
+  background: var(--ax-surface-subtle);
+}
+
+.tpl-skeleton-title {
+  width: 65%;
+  height: 17px;
+  margin-bottom: 13px;
+}
+
+.tpl-skeleton-subject {
+  width: 90%;
+  height: 12px;
+  margin-bottom: 19px;
+}
+
+.tpl-skeleton-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.tpl-skeleton-pill {
+  width: 65px;
+  height: 25px;
+  border-radius: var(--ax-radius-pill);
+}
+
+.tpl-skeleton-pill:nth-child(2) {
+  width: 95px;
+}
+
+.tpl-skeleton-pill:nth-child(3) {
+  width: 75px;
+}
+
+.tpl-skeleton-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ax-space-2);
+}
+
+.tpl-skeleton-button {
+  display: block;
+  width: 100%;
+  height: 36px;
+  border-radius: var(--ax-radius-md);
+}
+
+.tpl-skeleton-button--primary {
+  background: color-mix(
+    in srgb,
+    var(--ax-accent) 20%,
+    var(--ax-surface-subtle)
+  );
+}
+
+/* List view */
+
+.tpl-skeleton-list {
+  animation: tpl-skeleton-enter 0.3s ease both;
+}
+
+.tpl-skeleton-list .ax-table {
+  min-width: 1050px;
+}
+
+.tpl-skeleton-table-name {
+  width: 115px;
+  height: 13px;
+}
+
+.tpl-skeleton-table-subject {
+  width: 170px;
+  height: 13px;
+}
+
+.tpl-skeleton-table-cell {
+  width: 65px;
+  height: 13px;
+}
+
+.tpl-skeleton-table-actions {
+  width: 90px;
+  height: 28px;
+  border-radius: var(--ax-radius-md);
+}
+
+/* Animations */
+
+@keyframes tpl-skeleton-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes tpl-skeleton-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  .tpl-skeleton-grid,
+  .tpl-skeleton-list {
+    animation: none;
+  }
+
+  .tpl-skeleton-shimmer::after,
+  .tpl-skeleton-line::after,
+  .tpl-skeleton-pill::after,
+  .tpl-skeleton-button::after {
+    animation: none;
+    transform: none;
+    opacity: 0;
+  }
+}
       `}</style>
       {!embedded && (
         <PageHead
           title={templateView === "custom" ? "Custom templates" : "Templates"}
           subtitle="Create, inspect, and preview authorised phishing simulation templates."
-        />
-      )}
-      {loadError && <div role="alert" className="ax-alert ax-alert--danger"><p className="ax-alert__message">{loadError}</p></div>}
-
-      <div className="tpl-toolbar">
-        <div className="tpl-toolbar__left">
-          <button
+          actions={
+            <button
             type="button"
             className="ax-btn ax-btn--primary"
             onClick={() => setModal("choose-create")}
@@ -2275,11 +2550,28 @@ export function Templates({
             {ICON_PLUS}
             <span className="ax-btn__label">Create Template</span>
           </button>
-          <span style={{ color: "var(--ax-text-muted)", fontSize: 13 }}>
-            {visibleTemplateRows.length} template{visibleTemplateRows.length === 1 ? "" : "s"}
-          </span>
-        </div>
-        <div className="tpl-toolbar__right">
+          }
+        />
+      )}
+      {loadError && <div role="alert" className="ax-alert ax-alert--danger"><p className="ax-alert__message">{loadError}</p></div>}
+
+
+      <section className="ax-card" role="region" aria-label="Phishing templates" style={{ margin: "0 25px" }}>
+        <div className="ax-card__header">
+          <div className="ax-card__titles">
+            <div style={{ display: "flex", alignItems: "center", gap: "20px" }}>
+              <h2 className="ax-card__title">Phishing templates</h2>
+              <span className="tpl-chip tpl-chip--global" style={{ fontSize: 12, padding: "4px 10px" }}>
+                {visibleTemplateRows.length} template{visibleTemplateRows.length === 1 ? "" : "s"}
+              </span>
+            </div>
+            <p className="ax-card__subtitle">
+              Preview every template. Premium templates require an upgrade before you can use them in a campaign.
+            </p>
+
+          </div>
+
+ <div className="tpl-toolbar__right">
           <div className="tpl-view-toggle" role="group" aria-label="Template display mode">
             <button type="button" aria-pressed={viewMode === "grid"} onClick={() => setViewMode("grid")}>
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
@@ -2291,20 +2583,14 @@ export function Templates({
             </button>
           </div>
         </div>
-      </div>
 
-      <section className="ax-card" role="region" aria-label="Phishing templates" style={{ margin: "0 25px" }}>
-        <div className="ax-card__header">
-          <div className="ax-card__titles">
-            <h2 className="ax-card__title">Phishing templates</h2>
-            <p className="ax-card__subtitle">
-              Preview every template. Premium templates require an upgrade before you can use them in a campaign.
-            </p>
-          </div>
+
         </div>
 
         <div className="ax-card__body">
-          {visibleTemplateRows.length === 0 ? (
+          {isLoading ? (
+  <TemplateSkeleton viewMode={viewMode} />
+) : visibleTemplateRows.length === 0 ? (
             <div className="tpl-empty">
               <strong>No templates yet</strong>
               Create your first template to start building your library.

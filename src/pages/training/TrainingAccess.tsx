@@ -74,7 +74,7 @@ export default function TrainingAccess() {
   async function submitTraining() {
     if (!access) return;
     setError('');
-    if (questions.some((question, index) => answers[String(index)] === undefined)) {
+    if (questions.some((_, index) => answers[String(index)] === undefined)) {
       setError('Answer every question before submitting.');
       return;
     }

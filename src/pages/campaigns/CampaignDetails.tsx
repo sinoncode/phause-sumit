@@ -11,7 +11,7 @@ import { useToastFeedback } from '../../hooks/useToastFeedback';
 export function CampaignDetails() {
   const { campaignId } = useParams();
   const location = useLocation();
-  const { campaigns, templates, load, getCampaign, updateCampaign, dispatchCampaign, cancelCampaign } = useCampaignStore();
+  const { templates, load, getCampaign, updateCampaign, dispatchCampaign, cancelCampaign } = useCampaignStore();
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState<'dispatch' | 'cancel' | null>(null);
   const [actionError, setActionError] = useToastFeedback('', 'error');

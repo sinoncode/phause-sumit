@@ -7,6 +7,7 @@
  * reused for editing an existing row — password is optional there.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { Search, X, Edit, Trash2, CheckCircle2, AlertCircle, LoaderCircle, Building2 } from 'lucide-react';
 // import type { ReactElement } from 'react';
 import { PageHead } from '../../components/shell/PageHead';
 import { listAdminOrganizations, listAllOrgUsers, listTenantOrgUsers, createOrgUser, updateOrgUser, deleteOrgUser } from '../../api/organisations/orgUsers.api';
@@ -18,12 +19,6 @@ import { useToastFeedback } from '../../hooks/useToastFeedback';
 /* ------------------------------------------------------------------ icons */
 const ICON_PLUS = (
   <svg className="ax-btn__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5l0 14" /><path d="M5 12l14 0" /></svg>
-);
-const ICON_EDIT = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 7h-1a2 2 0 0 0 -2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2 -2v-1" /><path d="M20.385 6.585a2.1 2.1 0 0 0 -2.97 -2.97l-8.415 8.385v3h3l8.385 -8.415z" /><path d="M16 5l3 3" /></svg>
-);
-const ICON_DELETE = (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M4 7h16" /><path d="M10 11l0 6" /><path d="M14 11l0 6" /><path d="M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12" /><path d="M9 7v-3a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v3" /></svg>
 );
 const ICON_CLOSE = (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M18 6l-12 12" /><path d="M6 6l12 12" /></svg>
@@ -252,45 +247,88 @@ export function OrgUser() {
   const canCreateOrgUser = isPlatformAdmin || permissions.includes('org-user:create');
   const canReadOrgUsers = isPlatformAdmin || permissions.includes('org-user');
   const canAssignUserRoles = isPlatformAdmin || (
-    userRole === 'org_admin' && permissions.includes('role:assign')
+    permissions.includes('org_admin') || permissions.includes('role:assign')
   );
   const canUpdateOrgUsers = isPlatformAdmin || permissions.includes('org-user:update') || canAssignUserRoles;
   const [organizations, setOrganizations] = useState<Array<{ id: string; name: string; region: string }>>([]);
   // allUsers holds the full unfiltered list fetched once on mount
   const [allUsers, setAllUsers] = useState<OrgUserRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [toasts, setToasts] = useState<Array<{ id: number; type: 'success' | 'error'; message: string }>>([]);
   // filterOrgId = '' means "All organizations"
   const [filterOrgId, setFilterOrgId] = useState<string>('');
-  const [loadError, setLoadError] = useToastFeedback('', 'error');
+
   const [page, setPage] = useState(1);
   const [modal, setModal] = useState<{ mode: 'create' } | { mode: 'edit'; userId: string } | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<OrgUserRecord | null>(null);
   const [deleting, setDeleting] = useState(false);
   const handleApiError = useApiErrorHandler();
 
-  // Platform admins see all tenants; org users with org-user permission see only their own tenant.
+  const notify = (type: 'success' | 'error', message: string) => {
+    const id = Date.now() + Math.floor(Math.random() * 1000);
+    setToasts((current) => [...current, { id, type, message }]);
+    window.setTimeout(() => {
+      setToasts((current) => current.filter((toast) => toast.id !== id));
+    }, 3600);
+  };
+
+  // Load the organisation list and users. Keep the skeleton visible until the user request settles.
   useEffect(() => {
+    let active = true;
+    setIsLoading(true);
+
     if (isPlatformAdmin) {
-      listAdminOrganizations().then(setOrganizations).catch((err: unknown) => {
-        setLoadError(handleApiError(err, 'Unable to load organizations.'));
-      });
+      listAdminOrganizations()
+        .then((result) => { if (active) setOrganizations(result); })
+        .catch((err: unknown) => {
+          if (active) notify('error', handleApiError(err, 'Unable to load organizations.'));
+        });
     }
 
     if (!canReadOrgUsers) {
       setAllUsers([]);
-      return;
+      setIsLoading(false);
+      return () => { active = false; };
     }
 
     const request = isPlatformAdmin ? listAllOrgUsers() : listTenantOrgUsers();
-    request.then(setAllUsers).catch((err: unknown) => {
-      setLoadError(handleApiError(err, 'Unable to load organization users.'));
-    });
+    request
+      .then((result) => { if (active) setAllUsers(result); })
+      .catch((err: unknown) => {
+        if (active) notify('error', handleApiError(err, 'Unable to load organization users.'));
+      })
+      .finally(() => { if (active) setIsLoading(false); });
+
+    return () => { active = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlatformAdmin, canReadOrgUsers]);
 
-  // Derive the displayed list: either all users or filtered by selected org
-  const users = filterOrgId
-    ? allUsers.filter((u) => u.orgId === filterOrgId)
-    : allUsers;
+  // Organisation name lookup helper for table display and search.
+  const orgName = (id: string) => organizations.find((o) => o.id === id)?.name ?? id;
+
+  // Apply organisation filter first, then search across all visible user fields.
+  const users = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return allUsers.filter((user) => {
+      const matchesOrg = !filterOrgId || user.orgId === filterOrgId;
+      if (!matchesOrg) return false;
+      if (!query) return true;
+
+      const searchable = [
+        user.id,
+        user.orgId,
+        orgName(user.orgId),
+        user.email,
+        user.role,
+        roleLabel(user.role),
+        user.hasConsent ? 'true yes consent given' : 'false no consent not given',
+        user.active ? 'active enabled' : 'inactive disabled',
+      ].join(' ').toLowerCase();
+
+      return searchable.includes(query);
+    });
+  }, [allUsers, filterOrgId, search, organizations]);
 
   const total = users.length;
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -304,26 +342,27 @@ export function OrgUser() {
   // When filter changes, reset to page 1
   const handleFilterChange = (newOrgId: string) => {
     setFilterOrgId(newOrgId);
+    setPage(1);
     // Keep auth store orgId in sync for create/edit/delete operations
     if (newOrgId) setOrgId(newOrgId);
-    setPage(1);
   };
 
   const createUser = async (values: CreateFormState) => {
     const targetOrgId = filterOrgId || orgId;
     if (!targetOrgId) {
-      setLoadError('Please select an organization before creating a user.');
+      notify('error', 'Please select an organization before creating a user.');
       return;
     }
     try {
       const created = await createOrgUser(values);
       if (canReadOrgUsers) setAllUsers((prev) => [created, ...prev]);
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Unable to create organization user.');
+      notify('error', error instanceof Error ? error.message : 'Unable to create organization user.');
       return;
     }
     setPage(1);
     setModal(null);
+    notify('success', 'Organisation user created successfully.');
   };
 
   const saveEdit = async (userId: string, values: EditFormState) => {
@@ -331,33 +370,148 @@ export function OrgUser() {
       const updated = await updateOrgUser(userId, values);
       setAllUsers((prev) => prev.map((u) => u.id === userId ? { ...u, ...updated } : u));
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Unable to update organization user.');
+      notify('error', error instanceof Error ? error.message : 'Unable to update organization user.');
       return;
     }
     setModal(null);
+    notify('success', 'Organisation user updated successfully.');
   };
 
   /* Delete permanently removes the user via DELETE /api/admin/users/:id. */
   const handleDelete = async () => {
     if (!deleteTarget) return;
     setDeleting(true);
-    setLoadError('');
     try {
       await deleteOrgUser(deleteTarget.id);
       setAllUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
       setDeleteTarget(null);
+      notify('success', 'Organisation user deleted successfully.');
     } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Unable to delete organization user.');
+      notify('error', error instanceof Error ? error.message : 'Unable to delete organization user.');
     } finally {
       setDeleting(false);
     }
   };
+const SkeletonRow = () => (
+  <tr className="ax-table__row">
+    {isPlatformAdmin && (
+      <td className="ax-table__td">
+        <span className="org-user-skeleton org-user-skeleton--text" />
+      </td>
+    )}
 
-  // Org name lookup helper for table display
-  const orgName = (id: string) => organizations.find((o) => o.id === id)?.name ?? id;
+    <td className="ax-table__td">
+      <span className="org-user-skeleton org-user-skeleton--email" />
+    </td>
+
+    <td className="ax-table__td">
+      <span className="org-user-skeleton org-user-skeleton--text" />
+    </td>
+
+    <td className="ax-table__td">
+      <span className="org-user-skeleton org-user-skeleton--badge" />
+    </td>
+
+    {(isPlatformAdmin || canUpdateOrgUsers) && (
+      <td className="ax-table__td ax-table__td--num">
+        <span className="org-user-skeleton org-user-skeleton--actions" />
+      </td>
+    )}
+  </tr>
+);
 
   return (
     <>
+
+    <style>
+                        {`
+                        /* =========================================
+   ORGANISATION USER ACTION BUTTONS
+========================================= */
+
+.org-user-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.org-user-actions .ax-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1px solid var(--ax-border);
+  border-radius: 9px;
+  background: var(--ax-surface);
+  color: var(--ax-text-muted);
+  cursor: pointer;
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease,
+    background 0.2s ease,
+    color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.org-user-actions .ax-btn svg {
+  transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Hover effect */
+.org-user-actions .ax-btn:hover {
+  transform: translateY(-2px);
+  border-color: var(--ax-accent);
+  background: color-mix(in srgb, var(--ax-accent) 8%, var(--ax-surface));
+  color: var(--ax-accent);
+  box-shadow: 0 5px 13px rgba(15, 23, 42, 0.08);
+}
+
+.org-user-actions .ax-btn:hover svg {
+  transform: scale(1.12);
+}
+
+/* Delete button */
+.org-user-actions .ax-btn:last-child:hover {
+  border-color: var(--ax-danger);
+  background: color-mix(in srgb, var(--ax-danger) 8%, var(--ax-surface));
+  color: var(--ax-danger) !important;
+}
+
+/* Keyboard accessibility */
+.org-user-actions .ax-btn:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--ax-accent) 35%, transparent);
+  outline-offset: 2px;
+}
+
+/* Active state */
+.org-user-actions .ax-btn:active {
+  transform: scale(0.94);
+}
+
+/* Responsive */
+@media (max-width: 640px) {
+  .org-user-actions {
+    gap: 5px;
+  }
+
+  .org-user-actions .ax-btn {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  .org-user-actions .ax-btn,
+  .org-user-actions .ax-btn svg {
+    transition: none;
+  }
+}`}
+                      </style>
       <PageHead
         title="Organisation Users"
         subtitle={isPlatformAdmin
@@ -371,29 +525,11 @@ export function OrgUser() {
           </button>
         ) : undefined}
       />
-      {loadError && <div role="alert" className="ax-alert ax-alert--danger"><p className="ax-alert__message">{loadError}</p></div>}
 
-      {/* Org filter dropdown — "All organizations" is the default */}
-      {isPlatformAdmin && <div className="ax-field" style={{ maxWidth: 420, marginBlockEnd: 'var(--ax-space-5)' }}>
-        <label className="ax-label" htmlFor="org-user-tenant">Filter by Organization</label>
-        <select
-          id="org-user-tenant"
-          className="ax-select"
-          value={filterOrgId}
-          onChange={(e) => handleFilterChange(e.target.value)}
-        >
-          <option value="">All organizations ({allUsers.length})</option>
-          {organizations.map((organization) => (
-            <option key={organization.id} value={organization.id}>
-              {organization.name} ({allUsers.filter((u) => u.orgId === organization.id).length})
-            </option>
-          ))}
-        </select>
-      </div>}
 
       <div className="ax-dash-grid">
         <section className="ax-card ax-col--12" role="region" aria-label="Organisation Users">
-          <div className="ax-card__header">
+          <div className="ax-card__header org-user-toolbar">
             <div className="ax-card__titles">
               <h2 className="ax-card__title">Organisation Users</h2>
               <p className="ax-card__subtitle">
@@ -403,6 +539,43 @@ export function OrgUser() {
                     ? `${total.toLocaleString()} user${total === 1 ? '' : 's'} in ${orgName(filterOrgId)}`
                     : `${total.toLocaleString()} total user${total === 1 ? '' : 's'} across all organizations`}
               </p>
+            </div>
+            <div className="org-user-tools">
+              {isPlatformAdmin && (
+                <label className="org-user-filter" htmlFor="org-user-tenant">
+                  <Building2 size={16} aria-hidden="true" />
+                  <select
+                    id="org-user-tenant"
+                    className="ax-select"
+                    value={filterOrgId}
+                    onChange={(e) => handleFilterChange(e.target.value)}
+                    aria-label="Filter by organisation"
+                  >
+                    <option value="">All organisations ({allUsers.length})</option>
+                    {organizations.map((organization) => (
+                      <option key={organization.id} value={organization.id}>
+                        {organization.name} ({allUsers.filter((u) => u.orgId === organization.id).length})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="org-user-search" htmlFor="org-user-global-search">
+                <Search size={17} aria-hidden="true" />
+                <input
+                  id="org-user-global-search"
+                  type="search"
+                  value={search}
+                  onChange={(event) => { setSearch(event.target.value); setPage(1); }}
+                  placeholder="Search users, email, role..."
+                  aria-label="Search organisation users"
+                />
+                {search && (
+                  <button type="button" aria-label="Clear search" onClick={() => { setSearch(''); setPage(1); }}>
+                    <X size={15} />
+                  </button>
+                )}
+              </label>
             </div>
           </div>
 
@@ -421,12 +594,21 @@ export function OrgUser() {
                 </tr>
               </thead>
               <tbody>
-                {rows.map((u) => (
+  {isLoading ? (
+    Array.from({ length: PAGE_SIZE }).map((_, index) => (
+      <SkeletonRow key={`skeleton-${index}`} />
+    ))
+  ) : (
+    rows.map((u) => (
                   <tr key={u.id} className="ax-table__row">
                     {/* <td className="ax-table__td ax-num" style={{ fontSize: 'var(--ax-text-xs)', color: 'var(--ax-text-muted)' }}>{u.id}</td> */}
-                    {isPlatformAdmin && <td className="ax-table__td" style={{ color: 'var(--ax-text-muted)', fontSize: 'var(--ax-text-sm)' }}>
-                      {orgName(u.orgId)}
-                    </td>}
+                   {isPlatformAdmin && (
+  <td className="ax-table__td">
+    <span style={{ color: 'var(--ax-text-strong)', fontWeight: 500 }}>
+      {orgName(u.orgId)}
+    </span>
+  </td>
+)}
                     <td className="ax-table__td" style={{ color: 'var(--ax-text-strong)' }}>{u.email}</td>
                     <td className="ax-table__td">{roleLabel(u.role)}</td>
                     <td className="ax-table__td">
@@ -435,7 +617,8 @@ export function OrgUser() {
                       </span>
                     </td>
                     {(isPlatformAdmin || canUpdateOrgUsers) && <td className="ax-table__td ax-table__td--num">
-                      <div className="ax-cluster" style={{ justifyContent: 'flex-end', gap: 'var(--ax-space-4)' }}>
+
+                      <div className="org-user-actions">
                         {canUpdateOrgUsers && (
                           <button
                             type="button"
@@ -443,7 +626,7 @@ export function OrgUser() {
                             aria-label={`Edit ${u.email}`}
                             onClick={() => setModal({ mode: 'edit', userId: u.id })}
                           >
-                            {ICON_EDIT}
+                            <Edit size={16} strokeWidth={1.9} />
                           </button>
                         )}
                         {isPlatformAdmin && (
@@ -454,36 +637,50 @@ export function OrgUser() {
                             onClick={() => setDeleteTarget(u)}
                             style={{ color: 'var(--ax-danger)' }}
                           >
-                            {ICON_DELETE}
+                            <Trash2 size={16} strokeWidth={1.9} />
                           </button>
                         )}
                       </div>
                     </td>}
                   </tr>
-                ))}
-                {rows.length === 0 && (
-                  <tr>
-                    <td className="ax-table__td" colSpan={isPlatformAdmin ? 5 : canUpdateOrgUsers ? 4 : 3} style={{ textAlign: 'center', color: 'var(--ax-text-subtle)', padding: 'var(--ax-space-6)' }}>
-                      {allUsers.length === 0 ? 'No users yet.' : 'No users match the selected organization.'}
-                    </td>
-                  </tr>
-                )}
-              </tbody>
+                ))
+  )}
+
+  {!isLoading && rows.length === 0 && (
+    <tr>
+      <td
+        className="ax-table__td"
+        colSpan={isPlatformAdmin ? 5 : canUpdateOrgUsers ? 4 : 3}
+        style={{
+          textAlign: 'center',
+          color: 'var(--ax-text-subtle)',
+          padding: 'var(--ax-space-6)',
+        }}
+      >
+        {search
+          ? 'No users match your search.'
+          : filterOrgId
+            ? 'No users found for this organisation.'
+            : 'No users yet.'}
+      </td>
+    </tr>
+  )}
+</tbody>
             </table>
           </div>
 
           <div className="ax-card__footer ax-cluster" style={{ justifyContent: 'space-between' }}>
             <span style={{ fontSize: 'var(--ax-text-sm)', color: 'var(--ax-text-muted)' }}>
-              {total === 0 ? 'Showing 0 of 0' : `Showing ${start + 1}–${Math.min(start + PAGE_SIZE, total)} of ${total}`}
+              {isLoading ? 'Loading users…' : total === 0 ? 'Showing 0 of 0' : `Showing ${start + 1}–${Math.min(start + PAGE_SIZE, total)} of ${total}`}
             </span>
             <div className="ax-cluster" style={{ gap: 'var(--ax-space-2)' }}>
-              <button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label="Previous page" onClick={() => goToPage(page - 1)} disabled={page <= 1}>
+              <button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label="Previous page" onClick={() => goToPage(page - 1)} disabled={isLoading || page <= 1}>
                 {ICON_CHEV_LEFT}
               </button>
               <span className="ax-num" style={{ fontSize: 'var(--ax-text-sm)', color: 'var(--ax-text-strong)', minWidth: 64, textAlign: 'center' }}>
                 Page {page} of {pageCount}
               </span>
-              <button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label="Next page" onClick={() => goToPage(page + 1)} disabled={page >= pageCount}>
+              <button type="button" className="ax-btn ax-btn--ghost ax-btn--icon ax-btn--sm" aria-label="Next page" onClick={() => goToPage(page + 1)} disabled={isLoading || page >= pageCount}>
                 {ICON_CHEV_RIGHT}
               </button>
             </div>
@@ -496,6 +693,74 @@ export function OrgUser() {
           )}
         </section>
       </div>
+
+      <div className="org-user-toast-stack" aria-live="polite" aria-atomic="false">
+        {toasts.map((toast) => (
+          <div key={toast.id} className={`org-user-toast org-user-toast--${toast.type}`} role={toast.type === 'error' ? 'alert' : 'status'}>
+            {toast.type === 'success' ? <CheckCircle2 size={19} /> : <AlertCircle size={19} />}
+            <span>{toast.message}</span>
+            <button type="button" aria-label="Dismiss notification" onClick={() => setToasts((current) => current.filter((item) => item.id !== toast.id))}>
+              <X size={16} />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <style>{`
+        .org-user-spin { animation: org-user-spin 1s linear infinite; vertical-align: middle; }\n        @keyframes org-user-spin { to { transform: rotate(360deg); } }\n        .org-user-toolbar { align-items: center; gap: 20px; flex-wrap: wrap; }
+        .org-user-tools { display: flex; align-items: center; gap: 10px; width: min(100%, 650px); }
+        .org-user-filter, .org-user-search {
+          min-height: 42px; display: flex; align-items: center; gap: 10px;
+          border: 1px solid var(--ax-border); border-radius: 10px;
+          background: var(--ax-surface, #fff); color: var(--ax-text-muted);
+          padding: 0 12px; transition: border-color .2s ease, box-shadow .2s ease;
+        }
+        .org-user-filter { flex: 0 1 245px; }
+        .org-user-filter:focus-within, .org-user-search:focus-within {
+          border-color: var(--ax-accent, #2780c3); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ax-accent, #2780c3) 13%, transparent);
+        }
+        .org-user-filter select { border: 0; outline: 0; box-shadow: none; background: transparent; min-width: 0; width: 100%; padding: 0; color: var(--ax-text); }
+        .org-user-search { flex: 1 1 260px; }
+        .org-user-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ax-text-strong); font: inherit; font-size: 13px; }
+        .org-user-search input::placeholder { color: var(--ax-text-subtle); }
+        .org-user-search button, .org-user-toast button { border: 0; background: transparent; color: inherit; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 4px; border-radius: 6px; }
+        .org-user-search button:hover, .org-user-toast button:hover { background: var(--ax-surface-muted, rgba(127,127,127,.12)); }
+        .org-user-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
+        .org-user-icon-btn {
+          width: 34px; height: 34px; display: inline-flex; align-items: center; justify-content: center;
+          border: 1px solid var(--ax-border); border-radius: 9px; background: var(--ax-surface, #fff);
+          color: var(--ax-text-muted); cursor: pointer;
+          transition: transform .22s ease, color .22s ease, background .22s ease, border-color .22s ease, box-shadow .22s ease;
+        }
+        .org-user-icon-btn:hover { transform: translateY(-2px) scale(1.045); box-shadow: 0 5px 14px rgba(15,23,42,.10); }
+        .org-user-icon-btn:active { transform: translateY(0) scale(.96); }
+        .org-user-icon-btn--edit:hover { color: var(--ax-accent, #2780c3); border-color: color-mix(in srgb, var(--ax-accent, #2780c3) 40%, var(--ax-border)); background: color-mix(in srgb, var(--ax-accent, #2780c3) 8%, var(--ax-surface, #fff)); }
+        .org-user-icon-btn--delete:hover { color: var(--ax-danger, #dc2626); border-color: color-mix(in srgb, var(--ax-danger, #dc2626) 38%, var(--ax-border)); background: color-mix(in srgb, var(--ax-danger, #dc2626) 7%, var(--ax-surface, #fff)); }
+        .org-user-icon-btn svg { transition: transform .22s ease; }
+        .org-user-icon-btn--edit:hover svg { transform: rotate(-8deg) scale(1.08); }
+        .org-user-icon-btn--delete:hover svg { transform: rotate(-8deg) scale(1.08); }
+        .org-user-skeleton { display: block; height: 12px; max-width: 100%; border-radius: 999px; background: linear-gradient(100deg, var(--ax-border, #e5e7eb) 25%, color-mix(in srgb, var(--ax-border, #e5e7eb) 45%, white) 40%, var(--ax-border, #e5e7eb) 55%); background-size: 220% 100%; animation: org-user-shimmer 1.35s ease-in-out infinite; }
+        .org-user-skeleton--short { width: 76px; }
+        .org-user-skeleton--badge { width: 58px; height: 22px; }
+        .org-user-skeleton--actions { width: 78px; height: 30px; margin-left: auto; }
+        @keyframes org-user-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+        .org-user-toast-stack { position: fixed; z-index: 1200; top: 22px; right: 22px; display: grid; gap: 10px; width: min(390px, calc(100vw - 32px)); pointer-events: none; }
+        .org-user-toast { pointer-events: auto; display: flex; align-items: center; gap: 11px; padding: 13px 14px; border: 1px solid var(--ax-border); border-radius: 12px; background: var(--ax-surface, #fff); color: var(--ax-text-strong); box-shadow: 0 12px 35px rgba(15,23,42,.14); font-size: 13px; animation: org-user-toast-in .24s ease-out both; }
+        .org-user-toast span { flex: 1; line-height: 1.45; }
+        .org-user-toast--success > svg { color: #16a34a; flex: 0 0 auto; }
+        .org-user-toast--error > svg { color: var(--ax-danger, #dc2626); flex: 0 0 auto; }
+        .org-user-toast button { flex: 0 0 auto; }
+        @keyframes org-user-toast-in { from { opacity: 0; transform: translateY(-8px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+        @media (max-width: 760px) {
+          .org-user-tools { width: 100%; flex-direction: column; align-items: stretch; }
+          .org-user-filter, .org-user-search { width: 100%; flex-basis: auto; box-sizing: border-box; }
+          .org-user-toast-stack { top: 12px; right: 12px; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .org-user-skeleton, .org-user-toast { animation: none; }
+          .org-user-icon-btn, .org-user-icon-btn svg { transition: none; }
+        }
+      `}</style>
 
       {canCreateOrgUser && modal?.mode === 'create' && (
         <UserModal
@@ -582,7 +847,7 @@ export function OrgUser() {
                 disabled={deleting}
                 aria-busy={deleting}
               >
-                <span className="ax-btn__label">{deleting ? 'Deleting…' : 'Delete user'}</span>
+                <span className="ax-btn__label">{deleting ? <><LoaderCircle size={15} className="org-user-spin" /> Deleting…</> : 'Delete user'}</span>
               </button>
             </div>
           </div>

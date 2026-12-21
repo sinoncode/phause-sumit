@@ -20,6 +20,7 @@ import {
   type PaymentProvider,
 } from '../../api/billing/billing.api';
 import { useToastFeedback } from '../../hooks/useToastFeedback';
+import { PaymentGatewayChooser } from './PaymentGatewayChooser';
 
 
 // ── Icons ─────────────────────────────────────────────────────────────────────
@@ -217,6 +218,8 @@ export function BillingCheckout() {
   const [sub, setSub]                 = useState<Subscription | null>(null);
   const [loading, setLoading]         = useState(true);
   const [checkingOut, setCheckingOut] = useState<string | null>(null);
+  const [selectedPlan, setSelectedPlan] = useState<BillingPlan | null>(null);
+  const [paymentProviders, setPaymentProviders] = useState<PaymentProvider[]>([]);
   const [toast, setToast] = useToastFeedback('', 'auto');
   const [loadError, setLoadError] = useToastFeedback('', 'error');
 
@@ -224,7 +227,7 @@ export function BillingCheckout() {
     Promise.allSettled([listBillingPlans(), getCurrentSubscription(), listPaymentGateways()])
       .then(([plansResult, subResult, gatewaysResult]) => {
         if (plansResult.status === 'fulfilled') setPlans(plansResult.value);
-        if (subResult.status === 'fulfilled') setSub(subResult.value);
+        if (subResult.status === 'fulfilled') setSub(subResult.value.subscription);
         if (gatewaysResult.status === 'fulfilled') setPaymentProviders(gatewaysResult.value);
 
         const errors = [plansResult, subResult, gatewaysResult].flatMap((r) =>

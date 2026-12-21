@@ -37,7 +37,11 @@ async function adminFetch<T>(
     'Content-Type': 'application/json',
   };
   headers['Authorization'] = `Bearer ${token}`;
-  if (orgId) headers['x-tenant-id'] = orgId;
+ // Send tenant header only for tenant-specific API requests.
+// Global admin endpoints must fetch data across all organisations.
+if (requireOrgId && orgId) {
+  headers['x-tenant-id'] = orgId;
+}
 
   const res = await fetch(`${BASE}${path}`, {
     method,

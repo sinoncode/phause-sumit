@@ -11,8 +11,8 @@
  *   11.5  GET    /api/training/users/:userId/completions — List completions for an employee
  */
 
-import { API_BASE_URL, apiClient } from '../client';
-import { getAppToken, useAuthStore } from '../../stores/auth.store';
+import { API_BASE_URL, ApiError, apiClient } from '../client';
+import { getAdminToken, getAppToken, useAuthStore } from '../../stores/auth.store';
 import {
   listEmployees,
   listEmployeesForOrganization,
@@ -36,6 +36,7 @@ export interface TrainingModule {
   passingMarks?: number;
   attemptUntil?: string;
   totalSections?: number;
+  organizationId?: string | null;
 }
 
 export interface TrainingEnrolment {
@@ -46,7 +47,7 @@ export interface TrainingEnrolment {
   moduleId: string;
   moduleTitle: string;
   enrolledAt: string;
-  status: 'pending' | 'completed';
+  status: 'pending' | 'in_progress' | 'completed';
 }
 
 export interface TrainingCompletion {
@@ -90,6 +91,9 @@ function adaptModule(raw: Record<string, unknown>): TrainingModule {
       : Number(raw.passingMarks ?? raw.passing_marks),
     attemptUntil:    String(raw.attemptUntil ?? raw.attempt_until ?? ''),
     totalSections:   Number(sections),
+    organizationId: raw.organizationId == null && raw.organization_id == null
+      ? null
+      : String(raw.organizationId ?? raw.organization_id),
   };
 }
 
@@ -114,7 +118,11 @@ function adaptEnrolment(
     moduleId:      String(raw.moduleId ?? raw.module_id ?? ''),
     moduleTitle:   module?.title ?? '',
     enrolledAt:    String(raw.enrolledAt ?? raw.enrolled_at ?? ''),
-    status:        (raw.status === 'completed' ? 'completed' : 'pending'),
+    status:        raw.status === 'completed'
+      ? 'completed'
+      : raw.status === 'in_progress'
+        ? 'in_progress'
+        : 'pending',
   };
 }
 
@@ -146,6 +154,53 @@ export async function listTrainingModules(): Promise<TrainingModule[]> {
   const raw = await apiClient.get<unknown[]>('/api/training/modules', getTrainingToken);
   if (!Array.isArray(raw)) throw new Error('The training modules API returned an invalid response.');
   return raw.map((r) => adaptModule(r as Record<string, unknown>));
+}
+
+export async function listAllAdminTrainingModules(
+  organizationIds: string[],
+): Promise<TrainingModule[]> {
+  const token = getAdminToken();
+  if (!token) throw new ApiError(401, null, 'Admin sign in is required.');
+
+  const modules = await Promise.all(
+    organizationIds.map(async (organizationId) => {
+      const response = await fetch(`${API_BASE_URL}/api/training/modules`, {
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+          'x-tenant-id': organizationId,
+        },
+      });
+      if (!response.ok) {
+        throw new ApiError(
+          response.status,
+          await response.json().catch(() => null),
+          `Unable to load training modules for organization ${organizationId}.`,
+        );
+      }
+      const raw: unknown = await response.json();
+      if (!Array.isArray(raw)) {
+        throw new Error('The training modules API returned an invalid response.');
+      }
+      return raw.map((value) =>
+        adaptModule({
+          ...(value as Record<string, unknown>),
+          organizationId:
+            (value as Record<string, unknown>).organizationId ??
+            (value as Record<string, unknown>).organization_id ??
+            organizationId,
+        }),
+      );
+    }),
+  );
+
+  const unique = new Map<string, TrainingModule>();
+  for (const organizationModules of modules) {
+    for (const module of organizationModules) {
+      unique.set(module.id || `${module.organizationId}:${module.title}`, module);
+    }
+  }
+  return [...unique.values()];
 }
 
 /** 11.3 — List training enrolments (who needs to do training) */

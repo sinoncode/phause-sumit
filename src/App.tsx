@@ -484,19 +484,6 @@ function PermGuard({ permission, children }: { permission: string; children: Rea
   return children;
 }
 
-/**
- * AdminOnlyGuard — shows 403 to org users.
- * Use for pages that call admin-only API endpoints (e.g. /api/admin/*).
- * Prevents org users from triggering 401s that would clear their session.
- */
-function AdminOnlyGuard({ children }: { children: ReactElement }): ReactElement {
-  const userRole = useAuthStore((s) => s.userRole);
-  if (userRole === 'org_user') {
-    return wrap(standalone['error/403'] as PageComponent);
-  }
-  return children;
-}
-
 function OrgAdminGuard({ children }: { children: ReactElement }): ReactElement {
   const userRole = useAuthStore((s) => s.userRole);
   const permissions = useAuthStore((s) => s.permissions);
@@ -511,14 +498,6 @@ function guardedWrap(C: PageComponent, permission: string): ReactElement {
     <PermGuard permission={permission}>
       {wrap(C)}
     </PermGuard>
-  );
-}
-
-function adminOnlyWrap(C: PageComponent): ReactElement {
-  return (
-    <AdminOnlyGuard>
-      {wrap(C)}
-    </AdminOnlyGuard>
   );
 }
 

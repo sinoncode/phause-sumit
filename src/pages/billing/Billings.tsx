@@ -54,6 +54,7 @@ function CreatePlanModal({ onClose, onSave }: { onClose: () => void; onSave: (p:
   const EMPTY: BillingPlanFormValues = {
     name:'', description:'', priceMonthly:0, priceCurrency:'USD',
     features:[], maxEmployees:null, maxCampaigns:null,
+    maxCampaignsPerDay:null, apiQuotaMonthly:null,
   };
   const [form, setForm] = useState<BillingPlanFormValues>(EMPTY);
   const [featInput, setFeatInput] = useState('');
@@ -264,10 +265,10 @@ function SubscriptionCard({ sub, onCancel, cancelling }: {
           <p style={{ margin:0, fontSize:'var(--ax-text-xs)', color:'var(--ax-text-subtle)', textTransform:'uppercase', letterSpacing:'.05em' }}>Period end</p>
           <p style={{ margin:'4px 0 0', color:'var(--ax-text)' }}>{fmt(sub.currentPeriodEnd)}</p>
         </div>
-        {sub.stripeSubscriptionId && (
+        {sub.gatewaySubscriptionId && (
           <div>
             <p style={{ margin:0, fontSize:'var(--ax-text-xs)', color:'var(--ax-text-subtle)', textTransform:'uppercase', letterSpacing:'.05em' }}>Stripe ID</p>
-            <p style={{ margin:'4px 0 0', fontFamily:'var(--ax-font-mono)', fontSize:'var(--ax-text-xs)', color:'var(--ax-text-subtle)' }}>{sub.stripeSubscriptionId}</p>
+            <p style={{ margin:'4px 0 0', fontFamily:'var(--ax-font-mono)', fontSize:'var(--ax-text-xs)', color:'var(--ax-text-subtle)' }}>{sub.gatewaySubscriptionId}</p>
           </div>
         )}
       </div>
@@ -311,7 +312,7 @@ export function Billing() {
   useEffect(() => {
     Promise.allSettled([listBillingPlans(), getCurrentSubscription()]).then(([plansResult, subscriptionResult]) => {
       if (plansResult.status === 'fulfilled') setPlans(plansResult.value);
-      if (subscriptionResult.status === 'fulfilled') setSub(subscriptionResult.value);
+      if (subscriptionResult.status === 'fulfilled') setSub(subscriptionResult.value.subscription);
 
       // Redirect on 401
       for (const result of [plansResult, subscriptionResult]) {
@@ -343,7 +344,7 @@ export function Billing() {
   async function handleCheckout(plan: BillingPlan) {
     setCheckingOut(plan.id);
     try {
-      const session = await createCheckoutSession(plan.id);
+      const session = await createCheckoutSession(plan.id, 'stripe');
       if (session.url) {
         window.location.href = session.url;
       } else {

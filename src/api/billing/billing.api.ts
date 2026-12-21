@@ -29,7 +29,6 @@ export interface BillingPlan {
   apiQuotaMonthly: number | null;
   stripePriceId: string;
   billingCycle?: string;
-  maxCampaignsPerDay?: number | null;
   maxUsers?: number | null;
   trialDays?: number;
   isActive?: boolean;
@@ -177,7 +176,6 @@ function adaptPlan(raw: Record<string, unknown>): BillingPlan {
       : null,
     stripePriceId: String(raw.gatewayPriceId ?? raw.gateway_price_id ?? raw.stripePriceId ?? raw.stripe_price_id ?? ''),
     billingCycle: raw.billingCycle == null && raw.billing_cycle == null ? undefined : String(raw.billingCycle ?? raw.billing_cycle),
-    maxCampaignsPerDay: raw.maxCampaignsPerDay != null ? Number(raw.maxCampaignsPerDay) : raw.max_campaigns_per_day != null ? Number(raw.max_campaigns_per_day) : null,
     maxUsers: raw.maxUsers != null ? Number(raw.maxUsers) : raw.maxEmployees != null ? Number(raw.maxEmployees) : null,
     trialDays: raw.trialDays != null ? Number(raw.trialDays) : raw.trial_days != null ? Number(raw.trial_days) : undefined,
     isActive: typeof raw.isActive === 'boolean' ? raw.isActive : typeof raw.is_active === 'boolean' ? raw.is_active : undefined,

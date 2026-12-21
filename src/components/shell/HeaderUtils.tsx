@@ -489,9 +489,6 @@ export function HeaderUtils({
     ).length;
   }, [notifications]);
 
-  const visibleUnreadCount = visibleNotifications.filter(
-    (notification) => !isRead(notification),
-  ).length;
 
   /* -----------------------------------------------------
      PATCH one notification

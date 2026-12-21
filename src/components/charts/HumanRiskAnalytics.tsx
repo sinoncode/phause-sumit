@@ -159,7 +159,6 @@ export function HumanRiskAnalytics({
                 toolbar: { show: false },
                 animations: {
                   enabled: true,
-                  easing: 'easeinout',
                   speed: 1600,
                   animateGradually: {
                     enabled: true,
@@ -339,7 +338,6 @@ export function HumanRiskAnalytics({
                   },
                   animations: {
                     enabled: true,
-                    easing: 'easeinout',
                     speed: 1800,
                     animateGradually: {
                       enabled: true,
