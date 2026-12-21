@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Settings,
   Trash2,
+  ImageIcon,
 } from 'lucide-react';
 
 import {
@@ -32,6 +33,7 @@ import { useAuthStore } from '../../stores/auth.store';
 
 import { useApiErrorHandler } from '../../hooks/useApiErrorHandler';
 import { useToastFeedback } from '../../hooks/useToastFeedback';
+import { CertificateBrandingModal } from './CertificateBrandingModal';
 
 import './Training.css';
 
@@ -821,6 +823,15 @@ type Modal =
 export function Training() {
   const navigate = useNavigate();
   const isPlatformAdmin = useAuthStore((state) => state.userRole === 'admin');
+  const isOrganisationAdmin = useAuthStore(
+    (state) =>
+      state.userRole === 'org_user' &&
+      state.permissions.includes('organization:manage'),
+  );
+
+  const [certificateBrandingOpen, setCertificateBrandingOpen] =
+    useState(false);
+
   const orgId = useAuthStore((state) => state.orgId);
   const setOrgId = useAuthStore((state) => state.setOrgId);
 
@@ -1053,6 +1064,15 @@ export function Training() {
         `
       }
     </style>
+
+      {isOrganisationAdmin && certificateBrandingOpen && (
+        <CertificateBrandingModal
+          onClose={() => setCertificateBrandingOpen(false)}
+          onSuccess={() => {
+            // Branding has been uploaded successfully.
+          }}
+        />
+      )}
       {modal === 'create-module' && (
         <CreateModuleModal
           onClose={() => setModal(null)}
@@ -1114,7 +1134,20 @@ export function Training() {
     </option>
   ))}
 </select>
+
               </label>
+            )}
+            {isOrganisationAdmin && (
+              <button
+                type="button"
+                className="ax-btn ax-btn--secondary"
+                onClick={() => setCertificateBrandingOpen(true)}
+              >
+                <ImageIcon size={16} />
+                <span className="ax-btn__label">
+                  Show Your Logo on Certification
+                </span>
+              </button>
             )}
             {tab === 'modules' && (
               <button

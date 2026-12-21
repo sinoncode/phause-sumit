@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { PageHead } from '../../components/shell/PageHead';
 import { useApiErrorHandler } from '../../hooks/useApiErrorHandler';
 import {
@@ -41,6 +42,8 @@ function formFromConfiguration(
 }
 
 export function SmtpConfiguration() {
+  const location = useLocation();
+  const navigate = useNavigate();
   const organizationId = useAuthStore((state) => state.orgId);
   const handleApiError = useApiErrorHandler();
   const [form, setForm] = useState<SmtpForm>(EMPTY_FORM);
@@ -61,6 +64,15 @@ export function SmtpConfiguration() {
   );
   const [domainError, setDomainError] = useState('');
   const [domainNotice, setDomainNotice] = useState('');
+  const [redirectNotice, setRedirectNotice] = useState('');
+
+  useEffect(() => {
+    const state = location.state as { smtpNotice?: unknown } | null;
+    if (typeof state?.smtpNotice !== 'string' || !state.smtpNotice) return;
+
+    setRedirectNotice(state.smtpNotice);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.pathname, location.state, navigate]);
 
   useEffect(() => {
     let active = true;
@@ -128,6 +140,7 @@ export function SmtpConfiguration() {
     setForm((current) => ({ ...current, [field]: value }));
     setError('');
     setNotice('');
+    setRedirectNotice('');
   }
 
   async function saveConfiguration(event: FormEvent<HTMLFormElement>) {
@@ -262,6 +275,13 @@ export function SmtpConfiguration() {
             <div className="ax-alert ax-alert--success" role="status" aria-live="polite">
               <div className="ax-alert__content">
                 <p className="ax-alert__message">{notice}</p>
+              </div>
+            </div>
+          )}
+          {redirectNotice && (
+            <div className="ax-alert ax-alert--warning" role="status" aria-live="polite">
+              <div className="ax-alert__content">
+                <p className="ax-alert__message">{redirectNotice}</p>
               </div>
             </div>
           )}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { PageHead } from '../../components/shell/PageHead';
 import {
   listEmployees,
@@ -12,6 +13,7 @@ import {
   listAdminOrganizations,
   type AdminOrganizationOption,
 } from '../../api/organisations/orgUsers.api';
+import { organizationSmtpApi } from '../../api/organisations/smtp.api';
 import { ApiError } from '../../api/client';
 import { useApiErrorHandler } from '../../hooks/useApiErrorHandler';
 import { useToastFeedback } from '../../hooks/useToastFeedback';
@@ -584,6 +586,7 @@ function parseCsv(csv: string): EmployeeFormValues[] {
 ------------------------------------------------------- */
 
 export function Employees() {
+  const navigate = useNavigate();
   const [employees, setEmployees] = useState<EmployeeRecord[]>([]);
   const [organizations, setOrganizations] = useState<
     AdminOrganizationOption[]
@@ -595,6 +598,11 @@ export function Employees() {
 
   const userRole = useAuthStore((state) => state.userRole);
   const isPlatformAdmin = userRole === 'admin';
+  const organizationId = useAuthStore((state) => state.orgId);
+  const [smtpStatus, setSmtpStatus] = useState<
+    'checking' | 'configured' | 'missing' | 'error'
+  >(isPlatformAdmin ? 'configured' : 'checking');
+  const [smtpCheckError, setSmtpCheckError] = useState('');
 
   const [modal, setModal] = useState<
     'create' | 'import' | { edit: EmployeeRecord } | { view: EmployeeRecord } | null
@@ -688,6 +696,53 @@ export function Employees() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPlatformAdmin]);
 
+  useEffect(() => {
+    let active = true;
+
+    if (isPlatformAdmin) {
+      setSmtpStatus('configured');
+      setSmtpCheckError('');
+      return () => {
+        active = false;
+      };
+    }
+
+    if (!organizationId) {
+      setSmtpStatus('error');
+      setSmtpCheckError(
+        'Your organization could not be identified. Please sign in again.',
+      );
+      return () => {
+        active = false;
+      };
+    }
+
+    setSmtpStatus('checking');
+    setSmtpCheckError('');
+
+    organizationSmtpApi.get(organizationId)
+      .then((configuration) => {
+        if (active) {
+          setSmtpStatus(configuration.configured ? 'configured' : 'missing');
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setSmtpStatus('error');
+        setSmtpCheckError(
+          getEmployeeErrorMessage(
+            error,
+            'Unable to verify your SMTP configuration.',
+            handleApiError,
+          ),
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [handleApiError, isPlatformAdmin, organizationId]);
+
   useEffect(
     () => () => {
       if (toastTimer.current !== null) {
@@ -762,11 +817,29 @@ export function Employees() {
     setPage(1);
   };
 
+  const openSmtpSettings = () => {
+    navigate('/smtp-configuration', {
+      state: {
+        smtpNotice: smtpStatus === 'missing'
+          ? 'Enter your SMTP details first.'
+          : 'We could not verify your SMTP details. Please review your SMTP configuration before adding employees.',
+      },
+    });
+  };
+
+  const canManageEmployees = () =>
+    isPlatformAdmin || smtpStatus === 'configured';
+
   /* -------------------------------------------------------
      Create / Import Employees
   ------------------------------------------------------- */
 
   const addEmployees = async (values: EmployeeFormValues[]) => {
+    if (!canManageEmployees()) {
+      openSmtpSettings();
+      return;
+    }
+
     try {
       if (values.length === 1) {
         const created = await createEmployee(values[0]);
@@ -811,6 +884,11 @@ export function Employees() {
     const file = event.target.files?.[0];
 
     if (!file) return;
+    if (!canManageEmployees()) {
+      event.target.value = '';
+      openSmtpSettings();
+      return;
+    }
 
     try {
       const csvText = await file.text();
@@ -1148,23 +1226,40 @@ export function Employees() {
             gap: 'var(--ax-space-2)',
           }}
         >
-          <button
-            type="button"
-            className="ax-btn ax-btn--primary"
-            onClick={() => setModal('create')}
-          >
-            {ICON_PLUS}
-            <span className="ax-btn__label">Create Employee</span>
-          </button>
+          {isPlatformAdmin || smtpStatus === 'configured' ? (
+            <>
+              <button
+                type="button"
+                className="ax-btn ax-btn--primary"
+                onClick={() => setModal('create')}
+              >
+                {ICON_PLUS}
+                <span className="ax-btn__label">Create Employee</span>
+              </button>
 
-          <button
-            type="button"
-            className="ax-btn ax-btn--secondary py-3"
-            onClick={() => setModal('import')}
-          >
-            {ICON_UPLOAD}
-            <span className="ax-btn__label">Bulk Import (CSV)</span>
-          </button>
+              <button
+                type="button"
+                className="ax-btn ax-btn--secondary py-3"
+                onClick={() => setModal('import')}
+              >
+                {ICON_UPLOAD}
+                <span className="ax-btn__label">Bulk Import (CSV)</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="ax-btn ax-btn--primary"
+              onClick={openSmtpSettings}
+              disabled={smtpStatus === 'checking'}
+            >
+              {smtpStatus === 'checking'
+                ? 'Checking SMTP settings…'
+                : smtpStatus === 'missing'
+                  ? 'Configure SMTP to add employees'
+                  : 'Review SMTP settings'}
+            </button>
+          )}
 
           <input
             ref={fileInput}
@@ -1176,6 +1271,11 @@ export function Employees() {
         </div>
       </div>}
       />
+      {smtpCheckError && (
+        <div className="ax-alert ax-alert--danger" role="alert">
+          <p className="ax-alert__message">{smtpCheckError}</p>
+        </div>
+      )}
 
       {/* Action Buttons */}
 

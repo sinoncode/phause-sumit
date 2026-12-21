@@ -233,7 +233,7 @@ export function PhauseDashboard() {
 
   return (
     <>
-      <PageHead
+      {/* <PageHead
         title="Security Awareness"
         subtitle="Live overview of your phishing simulation programme."
         actions={
@@ -248,10 +248,10 @@ export function PhauseDashboard() {
             </Link>
           </>
         }
-      />
+      /> */}
 
       <div className="pd-root">
-        <div className="ax-dash-grid">
+        <div className="ax-dash-grid pt-[1rem]">
 
           {/* ── HERO: AI THREAT MONITOR ───────────────────────────────────── */}
           <section className="ax-col--12 pd-hero" role="region" aria-label="AI threat overview" style={{ ['--hc' as string]: posture?.color ?? 'var(--cy-cyan)' }}>

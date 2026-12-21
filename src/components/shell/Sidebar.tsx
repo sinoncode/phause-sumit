@@ -12,6 +12,11 @@ import { Icon } from '../ui/Icon';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useAuthStore, getAppToken } from '../../stores/auth.store';
 import { apiClient } from '../../api/client';
+import { driver } from 'driver.js';
+import 'driver.js/dist/driver.css';
+import './dashboard-tour.css';
+
+
 import {
   hasSidebarMenuPermission,
   SIDEBAR_MENU_ITEMS,
@@ -28,6 +33,49 @@ type NavItem = SidebarMenuItem & {
   children?: Array<{ slug: string; to: string; label: string }>;
   external?: boolean;
 };
+
+const SIDEBAR_TOUR_STEPS = [
+  {
+    element: '#tour-brand',
+    popover: {
+      title: 'Welcome to Phause',
+      description:
+        'Welcome to your Phause workspace. This is your central place to manage cybersecurity awareness and phishing simulations.',
+      side: 'right' as const,
+      align: 'start' as const,
+    },
+  },
+  {
+    element: '#tour-dashboard-link',
+    popover: {
+      title: 'Dashboard Overview',
+      description:
+        'Your dashboard gives you a quick overview of your workspace, important statistics, and security activities.',
+      side: 'right' as const,
+      align: 'center' as const,
+    },
+  },
+  {
+    element: '#tour-menu-search',
+    popover: {
+      title: 'Find Anything Quickly',
+      description:
+        'Use this search field to quickly find the menu or section you want to access.',
+      side: 'right' as const,
+      align: 'start' as const,
+    },
+  },
+  {
+    element: '#tour-navigation',
+    popover: {
+      title: 'Explore Your Workspace',
+      description:
+        'Here you can access your available modules, including campaigns, employees, training, and reports. The options displayed depend on your account permissions.',
+      side: 'right' as const,
+      align: 'start' as const,
+    },
+  },
+];
 
 export function Sidebar({ drawerOpen = false }: { drawerOpen?: boolean }) {
   const location   = useLocation();
@@ -60,6 +108,63 @@ export function Sidebar({ drawerOpen = false }: { drawerOpen?: boolean }) {
       external: menu.destinationType === 'external',
     })),
   ], [configuredMenus]);
+
+
+  useEffect(() => {
+  const TOUR_STORAGE_KEY = 'phause_dashboard_tour_completed';
+
+  const startTour = () => {
+    const tour = driver({
+      showProgress: true,
+      animate: true,
+      smoothScroll: true,
+      allowClose: true,
+      overlayOpacity: 0.65,
+
+      popoverClass: 'phause-tour-popover',
+
+      nextBtnText: 'Continue',
+      prevBtnText: 'Back',
+      doneBtnText: 'Finish',
+      progressText: '{{current}} of {{total}}',
+
+      steps: SIDEBAR_TOUR_STEPS,
+
+      onDestroyed: () => {
+        localStorage.setItem(TOUR_STORAGE_KEY, 'true');
+      },
+    });
+
+    tour.drive();
+  };
+
+  // Start automatically for first-time dashboard visitors.
+  const isDashboard = location.pathname === '/dashboard';
+
+  const isMobile = window.matchMedia('(max-width: 900px)').matches;
+
+  if (
+    isDashboard &&
+    !(isMobile && !drawerOpen) &&
+    !localStorage.getItem(TOUR_STORAGE_KEY)
+  ) {
+    const timer = window.setTimeout(startTour, 1000);
+
+    window.addEventListener('phause:start-dashboard-tour', startTour);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('phause:start-dashboard-tour', startTour);
+    };
+  }
+
+  // Allow the tour to be restarted from the Help menu.
+  window.addEventListener('phause:start-dashboard-tour', startTour);
+
+  return () => {
+    window.removeEventListener('phause:start-dashboard-tour', startTour);
+  };
+}, [location.pathname, drawerOpen]);
 
   useEffect(() => {
     setConfiguredMenus([]);
@@ -252,10 +357,15 @@ export function Sidebar({ drawerOpen = false }: { drawerOpen?: boolean }) {
   // (already handled above via aria-level but keep the parent class for the first item)
 
   return (
-    <aside className="ax-sidebar" role="navigation" aria-label="Primary" ref={rootRef}>
+    <aside
+  id="tour-sidebar"
+  className="ax-sidebar"
+  role="navigation"
+  aria-label="Primary"
+  ref={rootRef}
+>
       {/* ===== BRAND ===== */}
-      <div className="ax-sidebar__brand">
-        <Link className="ax-sidebar__logo" to="/" aria-label="Phause home">
+<div id="tour-brand" className="ax-sidebar__brand">        <Link className="ax-sidebar__logo" to="/" aria-label="Phause home">
           <span className="ax-sidebar__mark" aria-hidden="true">
             <img className="ax-icon w-40" src={LogoIcon} alt="" />
           </span>
@@ -264,7 +374,7 @@ export function Sidebar({ drawerOpen = false }: { drawerOpen?: boolean }) {
       </div>
 
       {/* ===== MENU FILTER ===== */}
-      <div className="ax-sidebar__search">
+      <div id="tour-menu-search" className="ax-sidebar__search">
         <svg className="ax-icon ax-sidebar__search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" width={24} height={24} aria-hidden="true">
           <path d="M3 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0" />
           <path d="M21 21l-6 -6" />
@@ -288,7 +398,12 @@ export function Sidebar({ drawerOpen = false }: { drawerOpen?: boolean }) {
       </div>
 
       {/* ===== NAV TREE ===== */}
-      <nav className="ax-sidebar__nav" role="tree" aria-label="Main menu">
+     <nav
+  id="tour-navigation"
+  className="ax-sidebar__nav"
+  role="tree"
+  aria-label="Main menu"
+>
         {(permissionRefreshFailed && userRole === 'org_user') || menuRefreshFailed ? (
           <p role="status" style={{ padding:'var(--ax-space-3) var(--ax-space-4)', fontSize:'var(--ax-text-2xs)', color:'var(--ax-viz-amber)', lineHeight:1.5 }}>
             {permissionRefreshFailed && userRole === 'org_user'
@@ -300,6 +415,7 @@ export function Sidebar({ drawerOpen = false }: { drawerOpen?: boolean }) {
         {/* Dashboard (top-level, always visible) */}
         {canSee(navItems[0]) && (
           <Link
+           id="tour-dashboard-link"
             className={`ax-nav__item ax-nav__item--parent${activeSlug === 'dashboard' || activeSlug === '' ? ' ax-nav__item--active is-active' : ''}`}
             role="treeitem"
             aria-level={1}
@@ -322,6 +438,17 @@ export function Sidebar({ drawerOpen = false }: { drawerOpen?: boolean }) {
           </div>
         )}
       </nav>
+
+      {/* <button
+  type="button"
+  onClick={() => {
+    window.dispatchEvent(
+      new Event('phause:start-dashboard-tour')
+    );
+  }}
+>
+  Take Dashboard Tour
+</button> */}
     </aside>
   );
 }

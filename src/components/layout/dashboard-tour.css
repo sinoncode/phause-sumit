@@ -1,0 +1,75 @@
+/* Main tour popup */
+.driver-popover.phause-tour-popover {
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 22px;
+  border: 1px solid #e8edf3;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #172033;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
+  font-family: inherit;
+}
+
+/* Heading */
+.phause-tour-popover .driver-popover-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: #172033;
+  margin-bottom: 8px;
+}
+
+/* Description */
+.phause-tour-popover .driver-popover-description {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #667085;
+}
+
+/* Progress */
+.phause-tour-popover .driver-popover-progress-text {
+  font-size: 11px;
+  color: #98a2b3;
+}
+
+/* Footer */
+.phause-tour-popover .driver-popover-footer {
+  margin-top: 20px;
+}
+
+/* Buttons */
+.phause-tour-popover .driver-popover-next-btn,
+.phause-tour-popover .driver-popover-prev-btn {
+  border-radius: 9px;
+  padding: 9px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  text-shadow: none;
+}
+
+/* Primary button */
+.phause-tour-popover .driver-popover-next-btn {
+  background: #2780c3;
+  color: #ffffff;
+  border: 1px solid #2780c3;
+}
+
+/* Previous button */
+.phause-tour-popover .driver-popover-prev-btn {
+  background: #ffffff;
+  color: #344054;
+  border: 1px solid #d0d5dd;
+}
+
+/* Close button */
+.phause-tour-popover .driver-popover-close-btn {
+  color: #667085;
+}
+
+/* Mobile */
+@media (max-width: 480px) {
+  .driver-popover.phause-tour-popover {
+    width: calc(100vw - 32px);
+    padding: 18px;
+  }
+}
