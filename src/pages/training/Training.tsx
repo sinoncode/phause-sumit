@@ -34,6 +34,7 @@ import { useAuthStore } from '../../stores/auth.store';
 import { useApiErrorHandler } from '../../hooks/useApiErrorHandler';
 import { useToastFeedback } from '../../hooks/useToastFeedback';
 import { CertificateBrandingModal } from './CertificateBrandingModal';
+import TrainingEditModal from './TrainingEditModal';
 
 import './Training.css';
 
@@ -853,6 +854,11 @@ export function Training() {
 
   const [loadError, setLoadError] = useToastFeedback('', 'error');
 
+  const [editModalOpen, setEditModalOpen] = useState(false);
+const [selectedEditModule, setSelectedEditModule] =
+  useState<TrainingModule | null>(null);
+
+
   const handleApiError = useApiErrorHandler();
 
   useEffect(() => {
@@ -978,10 +984,9 @@ export function Training() {
   }
 
   function configureModule(module: TrainingModule) {
-    navigate(`/training/edit/${module.id}`, {
-      state: { module },
-    });
-  }
+  setSelectedEditModule(module);
+  setEditModalOpen(true);
+}
 
   function previewModule(module: TrainingModule) {
     navigate(`/training/preview/${module.id}`, {
@@ -1518,6 +1523,24 @@ export function Training() {
           )}
         </div>
       </div>
+      <TrainingEditModal
+  open={editModalOpen}
+  module={selectedEditModule}
+  onClose={() => {
+    setEditModalOpen(false);
+    setSelectedEditModule(null);
+  }}
+  onUpdated={(updatedModule) => {
+    setSelectedEditModule(updatedModule);
+
+    // Update the corresponding module in your existing list state.
+    setModules((currentModules) =>
+      currentModules.map((item) =>
+        item.id === updatedModule.id ? updatedModule : item,
+      ),
+    );
+  }}
+/>
     </>
   );
 }

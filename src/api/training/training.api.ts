@@ -37,6 +37,15 @@ export interface TrainingModule {
   attemptUntil?: string;
   totalSections?: number;
   organizationId?: string | null;
+
+
+  name?: string;
+slug?: string;
+videos?: TrainingContentItem[];
+materials?: TrainingContentItem[];
+questions?: TrainingQuestion[];
+employeeIds?: string[];
+isGlobal?: boolean;
 }
 
 export interface TrainingEnrolment {
@@ -57,6 +66,22 @@ export interface TrainingCompletion {
   moduleTitle: string;
   completedAt: string;
   score: number | null;
+}
+
+
+export interface TrainingQuestion {
+  type: 'multiple_choice' | 'true_false';
+  question: string;
+  options: string[];
+  correctAnswer: number | string;
+  correctAnswerText?: string;
+}
+
+export interface TrainingContentItem {
+  title: string;
+  type: 'video' | 'pdf' | 'image';
+  contentRef: string;
+  questions?: TrainingQuestion[];
 }
 
 export type TrainingModuleFormValues = Omit<TrainingModule, 'id' | 'createdAt'>;
@@ -94,7 +119,39 @@ function adaptModule(raw: Record<string, unknown>): TrainingModule {
     organizationId: raw.organizationId == null && raw.organization_id == null
       ? null
       : String(raw.organizationId ?? raw.organization_id),
+
+
+      name: String(raw.name ?? raw.title ?? ''),
+slug: String(raw.slug ?? ''),
+videos: Array.isArray(raw.videos)
+  ? raw.videos as TrainingContentItem[]
+  : [],
+materials: Array.isArray(raw.materials)
+  ? raw.materials as TrainingContentItem[]
+  : [],
+questions: Array.isArray(raw.questions)
+  ? raw.questions as TrainingQuestion[]
+  : [],
+employeeIds: Array.isArray(raw.employeeIds)
+  ? raw.employeeIds.map(String)
+  : Array.isArray(raw.employee_ids)
+    ? raw.employee_ids.map(String)
+    : [],
+isGlobal: raw.isGlobal === true || raw.is_global === true,
   };
+}
+
+export async function updateTrainingModule(
+  moduleId: string,
+  values: Record<string, unknown>,
+): Promise<TrainingModule> {
+  const raw = await apiClient.post<Record<string, unknown>>(
+    `/api/training/modules/${encodeURIComponent(moduleId)}`,
+    getTrainingToken,
+    values,
+  );
+
+  return adaptModule(raw);
 }
 
 function getTrainingToken(): string | null {
