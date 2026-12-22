@@ -30,6 +30,8 @@ export interface Campaign {
   scheduledAt: string | null;
   status: CampaignStatus;
   createdAt: string;
+  failureReason?: string | null;
+ 
   dispatchedAt: string | null;
 }
 

@@ -260,6 +260,23 @@ export function CampaignTable({
 
                   <td className="ax-table__td">
                     <CampaignStatusBadge status={campaign.status} />
+                    {campaign.failureReason && (
+                      <p
+                        title={campaign.failureReason}
+                        aria-label={`Campaign failure reason: ${campaign.failureReason}`}
+                        style={{
+                          maxWidth: 220,
+                          margin: 'var(--ax-space-2) 0 0',
+                          overflow: 'hidden',
+                          color: 'var(--ax-danger-500)',
+                          fontSize: 'var(--ax-text-xs)',
+                          textOverflow: 'ellipsis',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {campaign.failureReason}
+                      </p>
+                    )}
                   </td>
 
                   <td className="ax-table__td">
