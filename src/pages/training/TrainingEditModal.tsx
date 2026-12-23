@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   X,
   Save,
@@ -11,7 +11,6 @@ import {
   Plus,
   Trash2,
   Image as ImageIcon,
-  FileText,
   AlertCircle,
   CheckCircle2,
 } from 'lucide-react';
@@ -23,21 +22,20 @@ import {
   type TrainingContentItem,
 } from '../../api/training/training.api';
 
-import './TrainingEditModal.css';
-
-import { useMemo } from 'react';
 import { ChevronDown, Search, UserPlus } from 'lucide-react';
-
+import { API_BASE_URL } from '../../api/client';
+import { getAppToken, useAuthStore } from '../../stores/auth.store';
+import TrainingContentEditor from './TrainingContentEditor';
 import {
+  listEmployees,
   listEmployeesForOrganization,
 } from '../../api/employees/employees.api';
-
 import {
   listAdminOrganizations,
   type AdminOrganizationOption,
 } from '../../api/organisations/orgUsers.api';
+import './TrainingEditModal.css';
 
-import { useAuthStore } from '../../stores/auth.store';
 
 type EditTab = 'details' | 'settings' | 'employees' | 'content' | 'questions';
 
@@ -128,14 +126,29 @@ function createEmptyQuestion(): TrainingQuestion {
   };
 }
 
-function createEmptyContent(
-  type: TrainingContentItem['type'],
-): TrainingContentItem {
+function normalizeContentItem(item: TrainingContentItem): TrainingContentItem {
   return {
-    title: '',
-    type,
-    contentRef: '',
-    questions: [],
+    ...item,
+    questions: (item.questions ?? []).map((question) => {
+      const options = question.type === 'true_false'
+        ? ['True', 'False']
+        : [...(Array.isArray(question.options) ? question.options : ['', ''])];
+      while (question.type === 'multiple_choice' && options.length < 2) {
+        options.push('');
+      }
+
+      const rawAnswer = Number(question.correctAnswer);
+      const answerIndex = Number.isInteger(rawAnswer)
+        ? rawAnswer
+        : options.indexOf(String(question.correctAnswer));
+
+      return {
+        ...question,
+        options,
+        correctAnswer:
+          answerIndex >= 0 && answerIndex < options.length ? answerIndex : 0,
+      };
+    }),
   };
 }
 
@@ -152,24 +165,25 @@ export default function TrainingEditModal({
   const [success, setSuccess] = useState('');
 
   const userRole = useAuthStore((state) => state.userRole);
-const orgId = useAuthStore((state) => state.orgId);
+  const orgId = useAuthStore((state) => state.orgId);
 
-const isPlatformAdmin = userRole === 'admin';
+  const isPlatformAdmin = userRole === 'admin';
 
-const [organizations, setOrganizations] = useState<
-  AdminOrganizationOption[]
->([]);
+  const [organizations, setOrganizations] = useState<
+    AdminOrganizationOption[]
+  >([]);
 
-const [selectedOrganizationId, setSelectedOrganizationId] =
-  useState<string>('');
+  const [selectedOrganizationId, setSelectedOrganizationId] =
+    useState<string>('');
 
-const [employees, setEmployees] = useState<TrainingEmployee[]>([]);
-const [employeesLoading, setEmployeesLoading] = useState(false);
-const [organizationsLoading, setOrganizationsLoading] = useState(false);
+  const [employees, setEmployees] = useState<TrainingEmployee[]>([]);
+  const [employeesLoading, setEmployeesLoading] = useState(false);
+  const [organizationsLoading, setOrganizationsLoading] = useState(false);
+  const [contentUploading, setContentUploading] = useState(false);
 
-const [employeeSearch, setEmployeeSearch] = useState('');
-const [employeeDropdownOpen, setEmployeeDropdownOpen] = useState(false);
-const [employeeError, setEmployeeError] = useState('');
+  const [employeeSearch, setEmployeeSearch] = useState('');
+  const [employeeDropdownOpen, setEmployeeDropdownOpen] = useState(false);
+  const [employeeError, setEmployeeError] = useState('');
 
 
 useEffect(() => {
@@ -236,73 +250,6 @@ useEffect(() => {
       let result: TrainingEmployee[] = [];
 
       if (isPlatformAdmin) {
-        if (organizations.length > 0) {
-          const employeeGroups = await Promise.all(
-            organizations.map((organization) =>
-              listEmployeesForOrganization(organization.id),
-            ),
-          );
-
-          result = employeeGroups.flat();
-        }
-      } else if (orgId) {
-        result = await listEmployeesForOrganization(orgId);
-      }
-
-      if (cancelled) return;
-
-      const uniqueEmployees = new Map<string, TrainingEmployee>();
-
-      result.forEach((employee) => {
-        uniqueEmployees.set(employee.id, employee);
-      });
-
-      setEmployees([...uniqueEmployees.values()]);
-    } catch (error) {
-      if (!cancelled) {
-        setEmployeeError(
-          error instanceof Error
-            ? error.message
-            : 'Unable to load employees.',
-        );
-      }
-    } finally {
-      if (!cancelled) {
-        setEmployeesLoading(false);
-      }
-    }
-  }
-
-  if (isPlatformAdmin && (organizationsLoading || organizations.length === 0)) {
-    return;
-  }
-
-  void loadEmployees();
-
-  return () => {
-    cancelled = true;
-  };
-}, [
-  open,
-  isPlatformAdmin,
-  orgId,
-  organizations,
-  organizationsLoading,
-]);
-
-useEffect(() => {
-  if (!open) return;
-
-  let cancelled = false;
-
-  async function loadEmployees() {
-    setEmployeesLoading(true);
-    setEmployeeError('');
-
-    try {
-      let result: TrainingEmployee[] = [];
-
-      if (isPlatformAdmin) {
         if (selectedOrganizationId === 'all') {
           if (organizations.length === 0) {
             result = [];
@@ -321,7 +268,7 @@ useEffect(() => {
           );
         }
       } else if (orgId) {
-        result = await listEmployeesForOrganization(orgId);
+        result = await listEmployees();
       }
 
       if (cancelled) return;
@@ -366,13 +313,6 @@ useEffect(() => {
   organizationsLoading,
 ]);
 
-const selectedEmployees = useMemo(() => {
-  const selectedIds = new Set(form.employeeIds);
-
-  return employees.filter((employee) =>
-    selectedIds.has(employee.id),
-  );
-}, [employees, form.employeeIds]);
 const availableEmployees = useMemo(() => {
   const selectedIds = new Set(form.employeeIds);
   const search = employeeSearch.trim().toLowerCase();
@@ -457,8 +397,8 @@ function removeEmployee(employeeId: string) {
       passingMarks: module.passingMarks ?? 70,
       attemptUntil: toDateTimeLocal(module.attemptUntil),
       employeeIds: module.employeeIds ?? [],
-      videos: (module.videos ?? []).map((item) => ({ ...item })),
-      materials: (module.materials ?? []).map((item) => ({ ...item })),
+      videos: (module.videos ?? []).map(normalizeContentItem),
+      materials: (module.materials ?? []).map(normalizeContentItem),
       questions: (module.questions ?? []).map((question) => ({
         ...question,
         options: [...(question.options ?? [])],
@@ -511,33 +451,89 @@ function removeEmployee(employeeId: string) {
     }));
   }
 
-  function updateContentItem(
-    collection: 'videos' | 'materials',
-    index: number,
-    key: keyof TrainingContentItem,
-    value: string,
-  ) {
-    setForm((current) => ({
-      ...current,
-      [collection]: current[collection].map((item, itemIndex) =>
-        itemIndex === index
-          ? { ...item, [key]: value }
-          : item,
-      ),
-    }));
+async function uploadTrainingFile(
+  file: File,
+  _type: TrainingContentItem['type'],
+): Promise<string> {
+  const authState = useAuthStore.getState();
+
+  const token =
+    authState.userRole === 'admin'
+      ? authState.adminToken
+      : getAppToken();
+
+  if (!token) {
+    throw new Error('Your session has expired. Please sign in again.');
   }
 
-  function removeContentItem(
-    collection: 'videos' | 'materials',
-    index: number,
-  ) {
-    setForm((current) => ({
-      ...current,
-      [collection]: current[collection].filter(
-        (_, itemIndex) => itemIndex !== index,
-      ),
-    }));
+  // Use the module's organisation where available.
+  // For a new organisation-specific copy, use the selected organisation.
+  const tenantId =
+    module?.organizationId ||
+    (selectedOrganizationId !== 'all' ? selectedOrganizationId : '') ||
+    authState.orgId;
+
+  if (!tenantId || tenantId === 'all') {
+    throw new Error('Select a specific organisation before uploading content.');
   }
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const response = await fetch(
+    `${API_BASE_URL}/api/training/materials/upload`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'x-tenant-id': tenantId,
+      },
+      body: formData,
+    },
+  );
+
+  const responseText = await response.text();
+  let result: {
+    message?: string;
+    url?: string;
+    fileUrl?: string;
+    contentRef?: string;
+    data?: {
+      url?: string;
+      fileUrl?: string;
+      contentRef?: string;
+    };
+  } = {};
+  try {
+    result = responseText ? JSON.parse(responseText) as typeof result : {};
+  } catch {
+    if (response.ok) {
+      throw new Error(`The upload response for ${file.name} was invalid.`);
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      result.message || `Unable to upload ${file.name} (${response.status}).`,
+    );
+  }
+
+  const uploadedUrl =
+    result.url ||
+    result.fileUrl ||
+    result.contentRef ||
+    result.data?.url ||
+    result.data?.fileUrl ||
+    result.data?.contentRef;
+
+  if (!uploadedUrl || typeof uploadedUrl !== 'string') {
+    throw new Error(
+      `The upload succeeded, but no file URL was returned for ${file.name}.`,
+    );
+  }
+
+  return uploadedUrl;
+}
 
   function validateForm() {
     if (!form.title.trim()) return 'Training title is required.';
@@ -570,7 +566,33 @@ function removeEmployee(employeeId: string) {
         return `Question ${index + 1} needs at least two options.`;
       }
     }
+    for (const item of [...form.videos, ...form.materials]) {
+      for (let questionIndex = 0; questionIndex < (item.questions ?? []).length; questionIndex += 1) {
+        const question = item.questions![questionIndex];
+        const itemLabel = item.title.trim() || item.type;
 
+        if (!question.question.trim()) {
+          return `Question ${questionIndex + 1} in "${itemLabel}" needs question text.`;
+        }
+
+        if (
+          question.type === 'multiple_choice' &&
+          question.options.filter((option) => option.trim()).length < 2
+        ) {
+          return `Question ${questionIndex + 1} in "${itemLabel}" needs at least two answer options.`;
+        }
+
+        const correctAnswer = Number(question.correctAnswer);
+        if (
+          !Number.isInteger(correctAnswer) ||
+          correctAnswer < 0 ||
+          correctAnswer >= question.options.length ||
+          !question.options[correctAnswer]?.trim()
+        ) {
+          return `Select a valid correct answer for question ${questionIndex + 1} in "${itemLabel}".`;
+        }
+      }
+    }
     for (const item of [...form.videos, ...form.materials]) {
       if (!item.title.trim()) {
         return 'Every video and material must have a title.';
@@ -586,6 +608,11 @@ function removeEmployee(employeeId: string) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!module) return;
+    if (contentUploading) {
+      setError('Wait for the content upload to finish before saving.');
+      return;
+    }
 
     const validationError = validateForm();
 
@@ -627,9 +654,17 @@ function removeEmployee(employeeId: string) {
         materials: form.materials,
       };
 
+      const tenantId =
+        module.organizationId ||
+        (selectedOrganizationId !== 'all' ? selectedOrganizationId : undefined) ||
+        (orgId && orgId !== 'all' ? orgId : undefined);
+      if (isPlatformAdmin && !tenantId) {
+        throw new Error('Select a specific organisation before saving this training.');
+      }
       const updatedModule = await updateTrainingModule(
         module.id,
         payload,
+        tenantId,
       );
 
       setSuccess('Training module updated successfully.');
@@ -639,6 +674,9 @@ function removeEmployee(employeeId: string) {
         ...payload,
         tags: payload.tags,
         employeeIds,
+        id: module.id,
+        createdAt: updatedModule.createdAt || module.createdAt,
+        organizationId: updatedModule.organizationId ?? module.organizationId,
       } as TrainingModule);
 
       window.setTimeout(() => {
@@ -656,7 +694,11 @@ function removeEmployee(employeeId: string) {
   }
 
   function handleBackdropClick(event: React.MouseEvent<HTMLDivElement>) {
-    if (event.target === event.currentTarget && !saving) {
+    if (
+      event.target === event.currentTarget &&
+      !saving &&
+      !contentUploading
+    ) {
       onClose();
     }
   }
@@ -698,7 +740,7 @@ function removeEmployee(employeeId: string) {
             type="button"
             className="training-edit-close"
             onClick={onClose}
-            disabled={saving}
+            disabled={saving || contentUploading}
             aria-label="Close modal"
           >
             <X size={20} />
@@ -1165,205 +1207,29 @@ function removeEmployee(employeeId: string) {
   </div>
 )}
 
-            {activeTab === 'content' && (
-              <div className="training-edit-section">
-                <div className="training-edit-section-heading training-edit-heading-row">
-                  <div>
-                    <h3>Training Content</h3>
-                    <p>
-                      Add or edit videos and supporting materials.
-                    </p>
-                  </div>
-                </div>
+          {activeTab === 'content' && (
+  <div className="training-edit-section">
+    <div className="training-edit-section-heading">
+      <div>
+        <h3>Learning Content & Materials</h3>
+        <p>
+          Upload course videos, supporting documents and images.
+          Add knowledge-check questions to individual materials.
+        </p>
+      </div>
+    </div>
 
-                <div className="training-edit-subsection">
-                  <div className="training-edit-subheading">
-                    <div>
-                      <Video size={18} />
-                      <h4>Videos</h4>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="training-edit-add-button"
-                      onClick={() =>
-                        updateField('videos', [
-                          ...form.videos,
-                          createEmptyContent('video'),
-                        ])
-                      }
-                    >
-                      <Plus size={16} />
-                      Add Video
-                    </button>
-                  </div>
-
-                  {form.videos.length === 0 && (
-                    <div className="training-edit-empty">
-                      No videos added yet.
-                    </div>
-                  )}
-
-                  {form.videos.map((item, index) => (
-                    <div
-                      className="training-edit-content-card"
-                      key={`video-${index}`}
-                    >
-                      <div className="training-edit-content-card-header">
-                        <strong>Video {index + 1}</strong>
-
-                        <button
-                          type="button"
-                          className="training-edit-remove-button"
-                          onClick={() =>
-                            removeContentItem('videos', index)
-                          }
-                          aria-label={`Remove video ${index + 1}`}
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-
-                      <label className="training-edit-field">
-                        <span>Video Title</span>
-                        <input
-                          value={item.title}
-                          onChange={(event) =>
-                            updateContentItem(
-                              'videos',
-                              index,
-                              'title',
-                              event.target.value,
-                            )
-                          }
-                          placeholder="Enter video title"
-                        />
-                      </label>
-
-                      <label className="training-edit-field">
-                        <span>Video URL / Content Reference</span>
-                        <input
-                          value={item.contentRef}
-                          onChange={(event) =>
-                            updateContentItem(
-                              'videos',
-                              index,
-                              'contentRef',
-                              event.target.value,
-                            )
-                          }
-                          placeholder="https://..."
-                        />
-                      </label>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="training-edit-subsection">
-                  <div className="training-edit-subheading">
-                    <div>
-                      <FileText size={18} />
-                      <h4>Materials</h4>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="training-edit-add-button"
-                      onClick={() =>
-                        updateField('materials', [
-                          ...form.materials,
-                          createEmptyContent('pdf'),
-                        ])
-                      }
-                    >
-                      <Plus size={16} />
-                      Add Material
-                    </button>
-                  </div>
-
-                  {form.materials.length === 0 && (
-                    <div className="training-edit-empty">
-                      No materials added yet.
-                    </div>
-                  )}
-
-                  {form.materials.map((item, index) => (
-                    <div
-                      className="training-edit-content-card"
-                      key={`material-${index}`}
-                    >
-                      <div className="training-edit-content-card-header">
-                        <strong>Material {index + 1}</strong>
-
-                        <button
-                          type="button"
-                          className="training-edit-remove-button"
-                          onClick={() =>
-                            removeContentItem('materials', index)
-                          }
-                          aria-label={`Remove material ${index + 1}`}
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </div>
-
-                      <label className="training-edit-field">
-                        <span>Material Title</span>
-                        <input
-                          value={item.title}
-                          onChange={(event) =>
-                            updateContentItem(
-                              'materials',
-                              index,
-                              'title',
-                              event.target.value,
-                            )
-                          }
-                          placeholder="Enter material title"
-                        />
-                      </label>
-
-                      <div className="training-edit-grid">
-                        <label className="training-edit-field">
-                          <span>Material Type</span>
-                          <select
-                            value={item.type}
-                            onChange={(event) =>
-                              updateContentItem(
-                                'materials',
-                                index,
-                                'type',
-                                event.target.value,
-                              )
-                            }
-                          >
-                            <option value="pdf">PDF</option>
-                            <option value="image">Image</option>
-                            <option value="video">Video</option>
-                          </select>
-                        </label>
-
-                        <label className="training-edit-field">
-                          <span>Content URL / Reference</span>
-                          <input
-                            value={item.contentRef}
-                            onChange={(event) =>
-                              updateContentItem(
-                                'materials',
-                                index,
-                                'contentRef',
-                                event.target.value,
-                              )
-                            }
-                            placeholder="https://..."
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+    <TrainingContentEditor
+      videos={form.videos}
+      materials={form.materials}
+      disabled={saving}
+      onUploadingChange={setContentUploading}
+      onVideosChange={(videos) => updateField('videos', videos)}
+      onMaterialsChange={(materials) => updateField('materials', materials)}
+      onUpload={uploadTrainingFile}
+    />
+  </div>
+)}
 
             {activeTab === 'questions' && (
               <div className="training-edit-section">
@@ -1568,7 +1434,7 @@ function removeEmployee(employeeId: string) {
                 type="button"
                 className="training-edit-cancel"
                 onClick={onClose}
-                disabled={saving}
+                disabled={saving || contentUploading}
               >
                 Cancel
               </button>
@@ -1576,7 +1442,7 @@ function removeEmployee(employeeId: string) {
               <button
                 type="submit"
                 className="training-edit-save"
-                disabled={saving}
+                disabled={saving || contentUploading}
               >
                 {saving ? (
                   <>

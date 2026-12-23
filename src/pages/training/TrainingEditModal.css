@@ -13,19 +13,20 @@
 }
 
 .training-edit-modal {
-  --tem-bg: var(--background, #ffffff);
-  --tem-surface: var(--card, #f8fafc);
-  --tem-input: var(--input-background, #ffffff);
-  --tem-text: var(--foreground, #172033);
-  --tem-muted: var(--muted-foreground, #64748b);
-  --tem-border: var(--border, #e2e8f0);
-  --tem-primary: var(--primary, #287fc1);
-  --tem-primary-text: var(--primary-foreground, #ffffff);
-  --tem-hover: var(--muted, #f1f5f9);
+  --tem-bg: var(--ax-surface-overlay, #ffffff);
+  --tem-surface: var(--ax-surface-subtle, #f8fafc);
+  --tem-input: var(--ax-surface-solid, #ffffff);
+  --tem-text: var(--ax-text-strong, #172033);
+  --tem-muted: var(--ax-text-muted, #64748b);
+  --tem-border: var(--ax-border, #e2e8f0);
+  --tem-primary: var(--ax-accent, #287fc1);
+  --tem-primary-text: var(--ax-on-accent, #ffffff);
+  --tem-hover: var(--ax-fill-hover, #f1f5f9);
   --tem-success-bg: #ecfdf5;
   --tem-success-text: #047857;
   --tem-error-bg: #fef2f2;
   --tem-error-text: #b91c1c;
+  color-scheme: light;
 
   display: flex;
   flex-direction: column;
@@ -42,21 +43,14 @@
   animation: trainingModalIn 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+[data-ax-theme='dark'] .training-edit-modal,
 .dark .training-edit-modal,
 [data-theme='dark'] .training-edit-modal {
-  --tem-bg: var(--background, #111827);
-  --tem-surface: var(--card, #182233);
-  --tem-input: var(--input-background, #111c2c);
-  --tem-text: var(--foreground, #f1f5f9);
-  --tem-muted: var(--muted-foreground, #9caabd);
-  --tem-border: var(--border, #29364a);
-  --tem-primary: var(--primary, #3b96d8);
-  --tem-primary-text: var(--primary-foreground, #ffffff);
-  --tem-hover: var(--muted, #202d40);
   --tem-success-bg: rgba(16, 185, 129, 0.12);
   --tem-success-text: #6ee7b7;
   --tem-error-bg: rgba(239, 68, 68, 0.12);
   --tem-error-text: #fca5a5;
+  color-scheme: dark;
 }
 
 .training-edit-header {

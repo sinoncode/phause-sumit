@@ -868,15 +868,12 @@ const [selectedEditModule, setSelectedEditModule] =
     }
 
     let active = true;
+    setOrgId('all');
+
     listAdminOrganizations()
       .then((data) => {
         if (!active) return;
         setOrganizations(data);
-        const storedOrgId = useAuthStore.getState().orgId;
-        const selectedOrgId = data.some((organization) => organization.id === storedOrgId)
-          ? storedOrgId!
-          : '';
-        if (selectedOrgId !== storedOrgId) setOrgId(selectedOrgId);
       })
       .catch((error: unknown) => {
         if (active) {

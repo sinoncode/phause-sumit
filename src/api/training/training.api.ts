@@ -5,6 +5,7 @@
  * to the selected tenant by apiClient's x-tenant-id header.
  * Endpoints:
  *   11.1  POST   /api/training/modules              — Create training module
+ *         PATCH  /api/training/modules/:id          — Update training module
  *   11.2  GET    /api/training/modules              — List training modules
  *   11.3  GET    /api/training/enrolments           — List training enrolments (who needs to do training)
  *   11.4  POST   /api/training/modules/:id/complete — Record training completion
@@ -144,19 +145,55 @@ isGlobal: raw.isGlobal === true || raw.is_global === true,
 export async function updateTrainingModule(
   moduleId: string,
   values: Record<string, unknown>,
+  organizationId?: string,
 ): Promise<TrainingModule> {
-  const raw = await apiClient.post<Record<string, unknown>>(
-    `/api/training/modules/${encodeURIComponent(moduleId)}`,
-    getTrainingToken,
-    values,
-  );
+  const path = `/api/training/modules/${encodeURIComponent(moduleId)}`;
+  const { userRole } = useAuthStore.getState();
+
+  if (userRole === 'admin' && organizationId) {
+    const token = getAdminToken();
+    if (!token) throw new ApiError(401, null, 'Admin sign in is required.');
+
+    const response = await fetch(`${API_BASE_URL}${path}`, {
+      method: 'PATCH',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        'x-tenant-id': organizationId,
+      },
+      body: JSON.stringify(values),
+    });
+
+    if (!response.ok) {
+      const responseText = await response.text();
+      let body: unknown = responseText;
+      try { body = JSON.parse(responseText) as unknown; } catch { /* Keep the response text for the API error. */ }
+      const message =
+        body && typeof body === 'object' && 'message' in body &&
+        typeof body.message === 'string'
+          ? body.message
+          : `Unable to update training module (${response.status}).`;
+      throw new ApiError(response.status, body, message);
+    }
+
+    if (response.status === 204) return adaptModule({});
+
+    const raw: unknown = await response.json();
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      throw new Error('The training module API returned an invalid response.');
+    }
+    return adaptModule(raw as Record<string, unknown>);
+  }
+
+  const raw = await apiClient.patch<Record<string, unknown>>(path, getTrainingToken, values);
 
   return adaptModule(raw);
 }
 
 function getTrainingToken(): string | null {
   const { adminToken, orgId, userRole } = useAuthStore.getState();
-  if (userRole === 'admin' && !orgId) {
+  if (userRole === 'admin' && (!orgId || orgId === 'all')) {
     throw new Error('Select an organization before accessing training.');
   }
   return userRole === 'admin' ? adminToken : getAppToken();
