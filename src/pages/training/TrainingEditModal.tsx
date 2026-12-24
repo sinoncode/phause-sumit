@@ -27,6 +27,7 @@ import { API_BASE_URL } from '../../api/client';
 import { getAppToken, useAuthStore } from '../../stores/auth.store';
 import TrainingContentEditor from './TrainingContentEditor';
 import {
+  listAllAdminEmployees,
   listEmployees,
   listEmployeesForOrganization,
 } from '../../api/employees/employees.api';
@@ -251,17 +252,7 @@ useEffect(() => {
 
       if (isPlatformAdmin) {
         if (selectedOrganizationId === 'all') {
-          if (organizations.length === 0) {
-            result = [];
-          } else {
-            const employeeGroups = await Promise.all(
-              organizations.map((organization) =>
-                listEmployeesForOrganization(organization.id),
-              ),
-            );
-
-            result = employeeGroups.flat();
-          }
+          result = await listAllAdminEmployees();
         } else if (selectedOrganizationId) {
           result = await listEmployeesForOrganization(
             selectedOrganizationId,

@@ -62,6 +62,7 @@ import './TrainingCreate.css';
 
 
 import {
+  listAllAdminEmployees,
   listEmployeesForOrganization,
 } from '../../api/employees/employees.api';
 
@@ -887,36 +888,25 @@ useEffect(() => {
     try {
       setEmployeeLoading(true);
       setEmployeeError('');
+      let loadedEmployees: Employee[];
 
       if (isPlatformAdmin) {
-        // 1. Fetch all organizations
-        const loadedOrganizations = await listAdminOrganizations();
-
-        if (!active) return;
-
-        setOrganizations(loadedOrganizations);
-
-        // 2. Fetch employees from every organization
-        const employeesByOrganization = await Promise.all(
-          loadedOrganizations.map((organization) =>
-            listEmployeesForOrganization(organization.id),
-          ),
-        );
-
-        if (!active) return;
-
-        // 3. Combine all employees
-        const allEmployees = employeesByOrganization.flat();
-
-        setEmployees(allEmployees);
+        if (selectedOrganizationId === 'all') {
+          loadedEmployees = await listAllAdminEmployees();
+        } else if (selectedOrganizationId) {
+          loadedEmployees = await listEmployeesForOrganization(
+            selectedOrganizationId,
+          );
+        } else {
+          loadedEmployees = [];
+        }
       } else {
         // Tenant users continue using the existing tenant-specific method
-        const loadedEmployees = await fetchEmployees(orgId);
-
-        if (!active) return;
-
-        setEmployees(loadedEmployees);
+        loadedEmployees = await fetchEmployees(orgId);
       }
+
+      if (!active) return;
+      setEmployees(loadedEmployees);
     } catch (error) {
       if (active) {
         setEmployeeError(
@@ -937,7 +927,7 @@ useEffect(() => {
   return () => {
     active = false;
   };
-}, [isPlatformAdmin, orgId]);
+}, [isPlatformAdmin, orgId, selectedOrganizationId]);
 
 
 

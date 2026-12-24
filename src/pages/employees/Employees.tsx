@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { PageHead } from '../../components/shell/PageHead';
 import {
   listEmployees,
-  listEmployeesForOrganization,
+  listAllAdminEmployees,
   createEmployee,
   importEmployeesCsv,
   updateEmployee as updateEmployeeApi,
@@ -651,16 +651,13 @@ export function Employees() {
         };
       }
 
-      const loadedOrganizations = await listAdminOrganizations();
-
-      const employeesByOrganization = await Promise.all(
-        loadedOrganizations.map((organization) =>
-          listEmployeesForOrganization(organization.id),
-        ),
-      );
+      const [loadedOrganizations, loadedEmployees] = await Promise.all([
+        listAdminOrganizations(),
+        listAllAdminEmployees(),
+      ]);
 
       return {
-        employees: employeesByOrganization.flat(),
+        employees: loadedEmployees,
         organizations: loadedOrganizations,
       };
     };

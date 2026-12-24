@@ -15,6 +15,8 @@ import { apiClient, API_BASE_URL, ApiError } from '../client';
 import { getAdminToken, getAppToken, useAuthStore } from '../../stores/auth.store';
 import type { EmployeeRecord, EmployeeFormValues } from '../../pages/employees/Employees';
 
+const adminEmployeesInFlight = new Map<string, Promise<EmployeeRecord[]>>();
+
 function adapt(raw: Record<string, unknown>): EmployeeRecord {
   const [nameFirst = '', ...nameLastParts] = String(raw.name ?? '').trim().split(/\s+/);
   const firstName = String(raw.firstName ?? nameFirst);
@@ -38,8 +40,83 @@ function adaptEmployeeList(raw: unknown): EmployeeRecord[] {
   return raw.map((employee) => adapt(employee as Record<string, unknown>));
 }
 
+function getEmployeeRows(raw: unknown): unknown[] {
+  if (Array.isArray(raw)) return raw;
+  if (!raw || typeof raw !== 'object') {
+    throw new Error('The employees API returned an invalid response.');
+  }
+
+  const response = raw as Record<string, unknown>;
+  const data = response.data;
+  if (Array.isArray(data)) return data;
+  if (data && typeof data === 'object') {
+    const dataResponse = data as Record<string, unknown>;
+    if (Array.isArray(dataResponse.employees)) return dataResponse.employees;
+  }
+  if (Array.isArray(response.employees)) return response.employees;
+
+  throw new Error('The employees API returned an invalid response.');
+}
+
 export async function listEmployees(): Promise<EmployeeRecord[]> {
   return adaptEmployeeList(await apiClient.get<unknown[]>('/api/employees', getAppToken));
+}
+
+/** Fetch employees across all organisations with one platform-admin request. */
+export function listAllAdminEmployees(): Promise<EmployeeRecord[]> {
+  const token = getAdminToken();
+  if (!token) throw new ApiError(401, null, 'Admin sign in is required.');
+
+  const existingRequest = adminEmployeesInFlight.get(token);
+  if (existingRequest) return existingRequest;
+
+  const request = (async () => {
+    const response = await fetch(`${API_BASE_URL}/api/admin/employees`, {
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    const responseText = await response.text();
+    let body: unknown = responseText;
+    if (responseText) {
+      try {
+        body = JSON.parse(responseText) as unknown;
+      } catch {
+        if (response.ok) {
+          throw new Error('The employees API returned an unreadable response.');
+        }
+      }
+    }
+
+    if (!response.ok) {
+      const message =
+        body && typeof body === 'object' && 'message' in body &&
+        typeof body.message === 'string'
+          ? body.message
+          : `Unable to load employees across organisations (${response.status}).`;
+      throw new ApiError(response.status, body, message);
+    }
+
+    return adaptEmployeeList(getEmployeeRows(body));
+  })();
+
+  adminEmployeesInFlight.set(token, request);
+  request.then(
+    () => {
+      if (adminEmployeesInFlight.get(token) === request) {
+        adminEmployeesInFlight.delete(token);
+      }
+    },
+    () => {
+      if (adminEmployeesInFlight.get(token) === request) {
+        adminEmployeesInFlight.delete(token);
+      }
+    },
+  );
+
+  return request;
 }
 
 /** List employees for one tenant using the platform-admin tenant context. */
