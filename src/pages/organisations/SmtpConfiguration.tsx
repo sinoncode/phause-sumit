@@ -433,7 +433,7 @@ export function SmtpConfiguration() {
         </div>
       </section>
 
-      <section
+      {/* <section
         className="ax-card ax-col--12"
         aria-labelledby="domain-verification-title"
       >
@@ -600,7 +600,7 @@ export function SmtpConfiguration() {
             )}
           </div>
         </div>
-      </section>
+      </section> */}
     </>
   );
 }
