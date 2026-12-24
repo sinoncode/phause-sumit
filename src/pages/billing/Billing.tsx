@@ -412,7 +412,14 @@ function FeatureValueView({ value }: { value: FeatureValue }) {
   return <strong style={{ fontSize: 'var(--ax-text-sm)', color: 'var(--ax-text-strong)' }}>{value}</strong>;
 }
 
-function PlanCard({ plan, isCurrent, onEdit, onDelete, canEdit, deleting }: {
+function PlanCard({
+  plan,
+  isCurrent,
+  onEdit,
+  onDelete,
+  canEdit,
+  deleting,
+}: {
   plan: AdminPlan;
   isCurrent: boolean;
   onEdit: (plan: AdminPlan) => void;
@@ -422,36 +429,206 @@ function PlanCard({ plan, isCurrent, onEdit, onDelete, canEdit, deleting }: {
 }) {
   const features = toFeatureObject(plan.features);
   const entries = Object.entries(features);
-  const currencySymbol: Record<string, string> = { USD: '$', EUR: '€', GBP: '£', INR: '₹', CHF: 'CHF ' };
+
+  const currencySymbol: Record<string, string> = {
+    USD: '$',
+    EUR: '€',
+    GBP: '£',
+    INR: '₹',
+    CHF: 'CHF ',
+  };
+
+  const currency = plan.currency.toUpperCase();
+  const symbol = currencySymbol[currency] ?? `${currency} `;
+  const price = `${symbol}${plan.price.toLocaleString(undefined, {
+    minimumFractionDigits: plan.price % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+  const limits = [
+    {
+      label: 'Campaigns',
+      value:
+        plan.maxCampaigns == null || plan.maxCampaigns === 0
+          ? 'Unlimited'
+          : plan.maxCampaigns.toLocaleString(),
+    },
+    {
+      label: 'Daily campaigns',
+      value:
+        plan.maxCampaignsPerDay == null || plan.maxCampaignsPerDay === 0
+          ? 'Unlimited'
+          : plan.maxCampaignsPerDay.toLocaleString(),
+    },
+    {
+      label: 'Users',
+      value:
+        plan.maxUsers == null || plan.maxUsers === 0
+          ? 'Unlimited'
+          : plan.maxUsers.toLocaleString(),
+    },
+    {
+      label: 'Free trial',
+      value: `${plan.trialDays} days`,
+    },
+  ];
+
   return (
-    <article className="ax-card" style={{ position: 'relative', display: 'flex', flexDirection: 'column', border: isCurrent ? '2px solid var(--ax-accent)' : undefined, opacity: plan.isActive ? 1 : .72, transition: 'transform .2s ease, box-shadow .2s ease' }}>
-      {canEdit && <div style={{ position: 'absolute', top: 12, right: 12, zIndex: 2, display: 'flex', gap: 6 }}>
-        <button type="button" onClick={() => onEdit(plan)} title={`Edit ${plan.name}`} aria-label={`Edit ${plan.name}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, padding: '6px 9px', borderRadius: 8, border: '1px solid var(--ax-border)', background: 'var(--ax-surface-raised)', color: 'var(--ax-text-muted)', cursor: 'pointer', fontSize: 12, boxShadow: 'var(--ax-shadow-sm)' }}>{IC_EDIT}<span>Edit</span></button>
-        <button type="button" onClick={() => onDelete(plan)} title={`Delete ${plan.name}`} aria-label={`Delete ${plan.name}`} disabled={deleting} className="ax-btn ax-btn--danger ax-btn--icon ax-btn--sm"><Trash2 size={15} aria-hidden="true" /></button>
-      </div>}
-      {isCurrent && <span style={{ position: 'absolute', top: -11, left: '50%', transform: 'translateX(-50%)', background: 'var(--ax-accent)', color: 'var(--ax-on-accent)', fontSize: 'var(--ax-text-xs)', fontWeight: 700, padding: '3px 11px', borderRadius: 99, whiteSpace: 'nowrap' }}>Current plan</span>}
-      <div className="ax-card__body" style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 'var(--ax-space-4)', paddingTop: canEdit ? 48 : undefined }}>
-        <div style={{ paddingRight: canEdit ? 38 : 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <h3 style={{ margin: 0, fontSize: 'var(--ax-text-xl)', fontWeight: 'var(--ax-weight-semibold)', color: 'var(--ax-text-strong)' }}>{plan.name}</h3>
-            {!plan.isActive && <span style={{ fontSize: 10, borderRadius: 99, padding: '3px 7px', background: 'var(--ax-surface-subtle)', color: 'var(--ax-text-muted)' }}>Inactive</span>}
+    <article
+      className={[
+        'billing-plan-card',
+        isCurrent ? 'billing-plan-card--current' : '',
+        !plan.isActive ? 'billing-plan-card--inactive' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    >
+      <div className="billing-plan-card__accent" />
+
+      {isCurrent && (
+        <div className="billing-plan-card__current-badge">
+          <ShieldCheck size={13} />
+          Current plan
+        </div>
+      )}
+
+      {canEdit && (
+        <div className="billing-plan-card__actions">
+          <button
+            type="button"
+            onClick={() => onEdit(plan)}
+            title={`Edit ${plan.name}`}
+            aria-label={`Edit ${plan.name}`}
+            className="billing-plan-card__icon-button"
+          >
+            {IC_EDIT}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onDelete(plan)}
+            title={`Delete ${plan.name}`}
+            aria-label={`Delete ${plan.name}`}
+            disabled={deleting}
+            className="billing-plan-card__icon-button billing-plan-card__icon-button--danger"
+          >
+            <Trash2 size={15} />
+          </button>
+        </div>
+      )}
+
+      <div className="billing-plan-card__body">
+        <div className="billing-plan-card__heading">
+          <div className="billing-plan-card__title-row">
+            <h3>{plan.name}</h3>
+
+            {!plan.isActive && (
+              <span className="billing-plan-card__inactive-badge">
+                Inactive
+              </span>
+            )}
           </div>
-          <p style={{ margin: '5px 0 0', fontSize: 'var(--ax-text-sm)', color: 'var(--ax-text-muted)' }}>{plan.description || 'A plan designed for your organisation.'}</p>
+
+          <p>
+            {plan.description ||
+              'A plan designed to support your organisation.'}
+          </p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 5 }}>
-          <span style={{ fontSize: 'var(--ax-text-3xl)', fontWeight: 'var(--ax-weight-bold)', color: 'var(--ax-text-strong)', fontVariantNumeric: 'tabular-nums' }}>{currencySymbol[plan.currency] ?? `${plan.currency} `}{plan.price.toLocaleString()}</span>
-          <span style={{ fontSize: 'var(--ax-text-sm)', color: 'var(--ax-text-muted)' }}>/ {plan.billingCycle || 'month'}</span>
+
+        <div className="billing-plan-card__pricing">
+          <div className="billing-plan-card__price">
+            <span>{price}</span>
+            <small>
+              / {String(plan.billingCycle || 'monthly').replace('_', ' ')}
+            </small>
+          </div>
+
+          <span className="billing-plan-card__price-caption">
+            {plan.billingCycle.toLowerCase() === 'yearly'
+              ? 'Billed annually'
+              : plan.billingCycle.toLowerCase() === 'one_time'
+                ? 'One-time payment'
+                : 'Billed monthly'}
+          </span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2,minmax(0,1fr))', gap: 8 }}>
-          {[
-            ['Campaigns', plan.maxCampaigns == null || plan.maxCampaigns === 0 ? 'Unlimited' : plan.maxCampaigns.toLocaleString()],
-            ['Campaigns / day', plan.maxCampaignsPerDay == null || plan.maxCampaignsPerDay === 0 ? 'Unlimited' : plan.maxCampaignsPerDay.toLocaleString()],
-            ['Users', plan.maxUsers == null || plan.maxUsers === 0 ? 'Unlimited' : plan.maxUsers.toLocaleString()],
-            ['Trial days', plan.trialDays.toLocaleString()],
-          ].map(([label, value]) => <div key={label} style={{ padding: '9px 10px', borderRadius: 9, background: 'var(--ax-surface-subtle)' }}><div style={{ color: 'var(--ax-text-muted)', fontSize: 10, textTransform: 'uppercase', letterSpacing: '.04em' }}>{label}</div><div style={{ marginTop: 3, fontWeight: 700, color: 'var(--ax-text-strong)', fontVariantNumeric: 'tabular-nums' }}>{value}</div></div>)}
+
+        <div className="billing-plan-card__divider" />
+
+        <section className="billing-plan-card__limits">
+          <div className="billing-plan-card__section-heading">
+            <span>Plan limits</span>
+            <span>What's included</span>
+          </div>
+
+          <div className="billing-plan-card__limit-grid">
+            {limits.map((item) => (
+              <div className="billing-plan-card__limit" key={item.label}>
+                <span>{item.label}</span>
+                <strong>{item.value}</strong>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {entries.length > 0 && (
+          <>
+            <div className="billing-plan-card__divider" />
+
+            <section className="billing-plan-card__features">
+              <div className="billing-plan-card__section-heading">
+                <span>Included features</span>
+                <span>{entries.length} features</span>
+              </div>
+
+              <ul>
+                {entries.map(([key, value]) => (
+                  <li key={key}>
+                    <span className="billing-plan-card__feature-icon">
+                      {typeof value === 'boolean' && !value ? (
+                        IC_CROSS
+                      ) : (
+                        IC_CHECK
+                      )}
+                    </span>
+
+                    <span className="billing-plan-card__feature-name">
+                      {featureLabel(key)}
+                    </span>
+
+                    <span className="billing-plan-card__feature-value">
+                      <FeatureValueView value={value} />
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </>
+        )}
+
+        <div className="billing-plan-card__footer">
+          <a
+            href={getPlanCheckoutUrl(plan.id)}
+            className={`ax-btn ax-btn--block ${
+              isCurrent ? 'ax-btn--secondary' : 'ax-btn--primary'
+            }`}
+            style={{
+              textDecoration: 'none',
+              justifyContent: 'center',
+              minHeight: 46,
+            }}
+          >
+            {IC_STRIPE}
+            <span className="ax-btn__label">
+              {isCurrent ? 'View subscription' : 'Choose this plan'}
+            </span>
+          </a>
+
+          <p>
+            {isCurrent
+              ? 'You are currently using this plan.'
+              : 'Secure checkout · Manage your subscription anytime'}
+          </p>
         </div>
-        {entries.length > 0 && <div><p style={{ margin: '0 0 9px', color: 'var(--ax-text-muted)', fontSize: 'var(--ax-text-xs)', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.06em' }}>Included features</p><ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>{entries.map(([key, value]) => <li key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, fontSize: 'var(--ax-text-sm)' }}><span style={{ color: 'var(--ax-text)' }}>{featureLabel(key)}</span><FeatureValueView value={value} /></li>)}</ul></div>}
-        <a href={getPlanCheckoutUrl(plan.id)} className={`ax-btn ax-btn--block${isCurrent ? ' ax-btn--secondary' : ' ax-btn--primary'}`} style={{ marginTop: 'auto', textDecoration: 'none', justifyContent: 'center' }}>{IC_STRIPE}<span className="ax-btn__label">{isCurrent ? 'View subscription' : 'Subscribe'}</span></a>
       </div>
     </article>
   );
@@ -655,12 +832,378 @@ export function Billing() {
       setSelectedPlan(null);
     }
   }
+const BILLING_STYLES = `
+  .billing-plan-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 22px;
+    padding: 12px 2px 4px;
+  }
 
+  .billing-plan-grid--count-1 {
+    grid-template-columns: minmax(0, 460px);
+    justify-content: center;
+  }
+
+  .billing-plan-grid--count-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .billing-plan-card {
+    position: relative;
+    display: flex;
+    min-width: 0;
+    height: 100%;
+    overflow: hidden;
+    flex-direction: column;
+    border: 1px solid var(--ax-border);
+    border-radius: 18px;
+    background: var(--ax-surface-raised);
+    box-shadow: var(--ax-shadow-sm);
+    transition:
+      transform .25s ease,
+      border-color .25s ease,
+      box-shadow .25s ease;
+  }
+
+  .billing-plan-card:hover {
+    transform: translateY(-5px);
+    border-color: color-mix(in oklch, var(--ax-accent) 45%, var(--ax-border));
+    box-shadow: var(--ax-shadow-lg);
+  }
+
+  .billing-plan-card--current {
+    border: 2px solid var(--ax-accent);
+    box-shadow: 0 8px 30px color-mix(in oklch, var(--ax-accent) 12%, transparent);
+  }
+
+  .billing-plan-card--inactive {
+    opacity: .72;
+  }
+
+  .billing-plan-card__accent {
+    height: 5px;
+    flex-shrink: 0;
+    background: linear-gradient(
+      90deg,
+      var(--ax-accent),
+      color-mix(in oklch, var(--ax-accent) 35%, transparent)
+    );
+  }
+
+  .billing-plan-card--current .billing-plan-card__accent {
+    height: 6px;
+  }
+
+  .billing-plan-card__current-badge {
+    position: absolute;
+    top: 17px;
+    right: 18px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    border-radius: 99px;
+    background: color-mix(in oklch, var(--ax-accent) 13%, transparent);
+    color: var(--ax-accent);
+    font-size: 11px;
+    font-weight: 750;
+  }
+
+  .billing-plan-card__actions {
+    position: absolute;
+    top: 17px;
+    right: 16px;
+    z-index: 2;
+    display: flex;
+    gap: 7px;
+  }
+
+  .billing-plan-card__icon-button {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    place-items: center;
+    border: 1px solid var(--ax-border);
+    border-radius: 9px;
+    background: var(--ax-surface-raised);
+    color: var(--ax-text-muted);
+    cursor: pointer;
+    transition: all .2s ease;
+  }
+
+  .billing-plan-card__icon-button:hover {
+    border-color: var(--ax-accent);
+    background: color-mix(in oklch, var(--ax-accent) 9%, transparent);
+    color: var(--ax-accent);
+  }
+
+  .billing-plan-card__icon-button--danger:hover {
+    border-color: var(--ax-danger-500);
+    background: color-mix(in oklch, var(--ax-danger-500) 9%, transparent);
+    color: var(--ax-danger-500);
+  }
+
+  .billing-plan-card__icon-button:disabled {
+    cursor: not-allowed;
+    opacity: .5;
+  }
+
+  .billing-plan-card__body {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 21px;
+    padding: 25px 23px 22px;
+  }
+
+  .billing-plan-card__heading {
+    min-height: 88px;
+    padding-right: 0;
+  }
+
+  .billing-plan-card__actions ~ .billing-plan-card__body .billing-plan-card__heading {
+    padding-right: 82px;
+  }
+
+  .billing-plan-card__current-badge ~ .billing-plan-card__body .billing-plan-card__heading {
+    padding-right: 105px;
+  }
+
+  .billing-plan-card__title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .billing-plan-card__title-row h3 {
+    margin: 0;
+    color: var(--ax-text-strong);
+    font-size: clamp(19px, 1.5vw, 23px);
+    font-weight: 750;
+    letter-spacing: -.035em;
+    overflow-wrap: anywhere;
+  }
+
+  .billing-plan-card__title-row .billing-plan-card__inactive-badge {
+    padding: 4px 8px;
+    border-radius: 99px;
+    background: var(--ax-surface-subtle);
+    color: var(--ax-text-muted);
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .billing-plan-card__heading p {
+    margin: 9px 0 0;
+    color: var(--ax-text-muted);
+    font-size: 13px;
+    line-height: 1.65;
+  }
+
+  .billing-plan-card__pricing {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .billing-plan-card__price {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .billing-plan-card__price > span {
+    color: var(--ax-text-strong);
+    font-size: clamp(30px, 2.5vw, 38px);
+    font-weight: 800;
+    letter-spacing: -.055em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+
+  .billing-plan-card__price small {
+    color: var(--ax-text-muted);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .billing-plan-card__price-caption {
+    color: var(--ax-text-subtle);
+    font-size: 11px;
+  }
+
+  .billing-plan-card__divider {
+    height: 1px;
+    flex-shrink: 0;
+    background: var(--ax-border);
+  }
+
+  .billing-plan-card__limits,
+  .billing-plan-card__features {
+    display: grid;
+    gap: 13px;
+  }
+
+  .billing-plan-card__section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .billing-plan-card__section-heading > span:first-child {
+    color: var(--ax-text-strong);
+    font-size: 12px;
+    font-weight: 750;
+  }
+
+  .billing-plan-card__section-heading > span:last-child {
+    color: var(--ax-text-subtle);
+    font-size: 10px;
+    font-weight: 600;
+  }
+
+  .billing-plan-card__limit-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 9px;
+  }
+
+  .billing-plan-card__limit {
+    display: flex;
+    min-width: 0;
+    min-height: 66px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 7px;
+    padding: 11px 12px;
+    border: 1px solid var(--ax-border);
+    border-radius: 11px;
+    background: var(--ax-surface-subtle);
+  }
+
+  .billing-plan-card__limit > span {
+    color: var(--ax-text-muted);
+    font-size: 10px;
+    font-weight: 550;
+  }
+
+  .billing-plan-card__limit strong {
+    color: var(--ax-text-strong);
+    font-size: 14px;
+    font-weight: 750;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .billing-plan-card__features ul {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .billing-plan-card__features li {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .billing-plan-card__feature-icon {
+    display: grid;
+    width: 21px;
+    height: 21px;
+    flex: 0 0 21px;
+    place-items: center;
+    border-radius: 50%;
+    background: color-mix(in oklch, var(--ax-viz-emerald) 12%, transparent);
+    color: var(--ax-viz-emerald);
+  }
+
+  .billing-plan-card__feature-name {
+    min-width: 0;
+    flex: 1;
+    color: var(--ax-text);
+    font-size: 12px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+
+  .billing-plan-card__feature-value {
+    flex-shrink: 0;
+  }
+
+  .billing-plan-card__footer {
+    display: grid;
+    gap: 10px;
+    margin-top: auto;
+    padding-top: 4px;
+  }
+
+  .billing-plan-card__footer > p {
+    margin: 0;
+    color: var(--ax-text-subtle);
+    font-size: 10px;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  @media (max-width: 1100px) {
+    .billing-plan-grid,
+    .billing-plan-grid--count-2 {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .billing-plan-grid--count-1 {
+      grid-template-columns: minmax(0, 460px);
+    }
+  }
+
+  @media (max-width: 700px) {
+    .billing-plan-grid,
+    .billing-plan-grid--count-1,
+    .billing-plan-grid--count-2 {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 16px;
+    }
+
+    .billing-plan-card__body {
+      padding: 22px 18px 19px;
+    }
+
+    .billing-plan-card__heading {
+      min-height: auto;
+    }
+
+    .billing-plan-card__price > span {
+      font-size: 34px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .billing-plan-card,
+    .billing-plan-card__icon-button {
+      transition: none;
+    }
+
+    .billing-plan-card:hover {
+      transform: none;
+    }
+  }
+`;
   const currentPlanId = sub && ['active', 'trialing', 'past_due'].includes(sub.status) ? sub.planId : null;
 
   if (canEditPlans) {
     return (
       <>
+      <style>{BILLING_STYLES}</style>
         {showCreate && <CreatePlanModal onClose={() => setShowCreate(false)} onSave={onPlanCreated} />}
         {editingPlan && <PlanEditorModal plan={editingPlan} onClose={() => setEditingPlan(null)} onSaved={onPlanUpdated} />}
         {planToDelete && <ModalShell
@@ -711,8 +1254,23 @@ export function Billing() {
             ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 'var(--ax-space-5)' }}>{Array.from({ length: 3 }).map((_, index) => <div key={index} className="ax-skeleton" style={{ height: 390, borderRadius: 'var(--ax-radius-xl)' }} />)}</div>
             : plans.length === 0
               ? <div className="ax-card"><div className="ax-card__body" style={{ padding: 'var(--ax-space-8)', textAlign: 'center', color: 'var(--ax-text-muted)' }}>No subscription plans are available yet. Create a plan to get started.</div></div>
-              : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 'var(--ax-space-5)', paddingTop: 'var(--ax-space-3)' }}>
-                  {plans.map((plan) => <PlanCard key={plan.id} plan={plan} isCurrent={false} canEdit onEdit={setEditingPlan} onDelete={setPlanToDelete} deleting={deletingPlanId === plan.id} />)}
+              : <div
+                  className={`billing-plan-grid billing-plan-grid--count-${Math.min(
+                    plans.length,
+                    3,
+                  )}`}
+                >
+                  {plans.map((plan) => (
+                    <PlanCard
+                      key={plan.id}
+                      plan={plan}
+                      isCurrent={plan.id === currentPlanId}
+                      canEdit={canEditPlans}
+                      onEdit={setEditingPlan}
+                      onDelete={setPlanToDelete}
+                      deleting={deletingPlanId === plan.id}
+                    />
+                  ))}
                 </div>}
         </section>
       </>
@@ -720,6 +1278,7 @@ export function Billing() {
   }
 
   return <>
+    <style>{BILLING_STYLES}</style>
     {selectedPlan && (
       <PaymentGatewayChooser
         planName={selectedPlan.name}
@@ -742,7 +1301,24 @@ export function Billing() {
     </div>
     {loading ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 'var(--ax-space-5)' }}>{Array.from({ length: 3 }).map((_, i) => <div key={i} className="ax-skeleton" style={{ height: 390, borderRadius: 'var(--ax-radius-xl)' }} />)}</div>
       : plans.length === 0 ? <div className="ax-card"><div className="ax-card__body" style={{ textAlign: 'center', padding: 'var(--ax-space-10)', color: 'var(--ax-text-subtle)' }}>No plans are available yet.</div></div>
-      : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(280px,1fr))', gap: 'var(--ax-space-5)', paddingTop: 'var(--ax-space-4)' }}>{plans.map((plan) => <PlanCard key={plan.id} plan={plan} isCurrent={plan.id === currentPlanId} canEdit={canEditPlans} onEdit={setEditingPlan} onDelete={setPlanToDelete} deleting={deletingPlanId === plan.id} />)}</div>}
+      : <div
+          className={`billing-plan-grid billing-plan-grid--count-${Math.min(
+            plans.length,
+            3,
+          )}`}
+        >
+          {plans.map((plan) => (
+            <PlanCard
+              key={plan.id}
+              plan={plan}
+              isCurrent={plan.id === currentPlanId}
+              canEdit={canEditPlans}
+              onEdit={setEditingPlan}
+              onDelete={setPlanToDelete}
+              deleting={deletingPlanId === plan.id}
+            />
+          ))}
+        </div>}
   </>;
 }
 
