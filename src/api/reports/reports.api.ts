@@ -37,20 +37,106 @@ import { listEmployees } from '../employees/employees.api';
 // The Postman collection shows the real field names; map them here.
 // ---------------------------------------------------------------------------
 
+function readNumber(
+  sources: Record<string, unknown>[],
+  keys: string[],
+): number | null {
+  for (const source of sources) {
+    for (const key of keys) {
+      const value = source[key];
+      if (value === null || value === undefined || value === '') continue;
+
+      const number = Number(value);
+      if (Number.isFinite(number)) return number;
+    }
+  }
+
+  return null;
+}
+
+function calculateRate(count: number | null, total: number | null): number | null {
+  if (count === null || total === null || total <= 0) return null;
+  return Number(((count / total) * 100).toFixed(2));
+}
+
 function adaptReport(raw: Record<string, unknown>): ReportSummary {
-  const metrics = (raw.metrics && typeof raw.metrics === 'object' ? raw.metrics : {}) as Record<string, unknown>;
-  const sent = Number(metrics.sent ?? raw.totalParticipants ?? 0);
-  const submitted = Number(metrics.submitted ?? 0);
+  const metrics = (
+    raw.metrics && typeof raw.metrics === 'object' && !Array.isArray(raw.metrics)
+      ? raw.metrics
+      : {}
+  ) as Record<string, unknown>;
+  const sources = [metrics, raw];
+  const sent = readNumber(sources, [
+    'sent',
+    'sentCount',
+    'sent_count',
+    'totalSent',
+    'total_sent',
+    'emailsSent',
+    'emails_sent',
+    'totalParticipants',
+    'total_participants',
+    'totalTargeted',
+    'total_targeted',
+  ]);
+  const openRate =
+    readNumber(sources, ['openRate', 'open_rate', 'openPercentage', 'open_percentage']) ??
+    calculateRate(
+      readNumber(sources, [
+        'opened',
+        'opens',
+        'openCount',
+        'open_count',
+        'openedCount',
+        'opened_count',
+        'totalOpened',
+        'total_opened',
+        'totalOpens',
+        'total_opens',
+      ]),
+      sent,
+    );
+  const landingRate =
+    readNumber(sources, [
+      'landingRate',
+      'landing_rate',
+      'submitRate',
+      'submit_rate',
+      'submissionRate',
+      'submission_rate',
+    ]) ??
+    calculateRate(
+      readNumber(sources, [
+        'submitted',
+        'submissions',
+        'submitCount',
+        'submit_count',
+        'submittedCount',
+        'submitted_count',
+        'totalSubmitted',
+        'total_submitted',
+        'landingViews',
+        'landing_views',
+        'landingViewCount',
+        'landing_view_count',
+        'totalLandingViews',
+        'total_landing_views',
+        'landingPageViews',
+        'landing_page_views',
+      ]),
+      sent,
+    );
+
   return {
     id:               String(raw.id ?? ''),
     campaignId:       String(raw.campaignId ?? raw.campaign_id ?? ''),
     campaignName:     String(raw.campaignName ?? raw.campaign_name ?? raw.name ?? raw.campaignId ?? ''),
     generatedAt:      String(raw.reportDate ?? raw.report_date ?? raw.createdAt ?? raw.created_at ?? ''),
     status:           'ready',
-    totalTargeted:    Number(raw.totalParticipants ?? raw.total_participants ?? raw.totalTargeted ?? 0),
-    openRate:         metrics.openRate == null ? null : Number(metrics.openRate),
-    clickRate:        Number(raw.clickRate ?? raw.click_rate ?? 0),
-    landingRate:      sent ? Number(((submitted / sent) * 100).toFixed(2)) : null,
+    totalTargeted:    readNumber([raw], ['totalParticipants', 'total_participants', 'totalTargeted', 'total_targeted']) ?? sent ?? 0,
+    openRate,
+    clickRate:        readNumber(sources, ['clickRate', 'click_rate']) ?? 0,
+    landingRate,
     aiInsightSnippet: String(raw.summaryText ?? raw.summary_text ?? raw.aiInsight ?? raw.ai_insight ?? raw.summary ?? ''),
   };
 }
@@ -192,14 +278,57 @@ export async function getRiskByDepartment(): Promise<DepartmentRisk[]> {
   return raw.map((value) => {
     const item = value as Record<string, unknown>;
     const score = Number(item.avgScore ?? 0);
+    const sent = readNumber([item], [
+      'sent',
+      'sentCount',
+      'sent_count',
+      'totalSent',
+      'total_sent',
+      'totalParticipants',
+      'total_participants',
+      'totalTargeted',
+      'total_targeted',
+    ]);
     return {
       department: String(item.department ?? ''),
       avgRiskScore: score,
       employeeCount: Number(item.employeeCount ?? 0),
       riskLevel: (score >= 75 ? 'critical' : score >= 50 ? 'high' : score >= 25 ? 'medium' : 'low') as DepartmentRisk['riskLevel'],
-      openRate: null,
-      clickRate: Number(item.clickRate ?? 0),
-      landingRate: null,
+      openRate:
+        readNumber([item], ['openRate', 'open_rate', 'openPercentage', 'open_percentage']) ??
+        calculateRate(
+          readNumber([item], [
+            'opened',
+            'opens',
+            'openCount',
+            'open_count',
+            'openedCount',
+            'opened_count',
+            'totalOpened',
+            'total_opened',
+          ]),
+          sent,
+        ),
+      clickRate: readNumber([item], ['clickRate', 'click_rate']) ?? 0,
+      landingRate:
+        readNumber([item], ['landingRate', 'landing_rate', 'submitRate', 'submit_rate']) ??
+        calculateRate(
+          readNumber([item], [
+            'submitted',
+            'submissions',
+            'submitCount',
+            'submit_count',
+            'submittedCount',
+            'submitted_count',
+            'totalSubmitted',
+            'total_submitted',
+            'landingViews',
+            'landing_views',
+            'totalLandingViews',
+            'total_landing_views',
+          ]),
+          sent,
+        ),
     };
   });
 }
