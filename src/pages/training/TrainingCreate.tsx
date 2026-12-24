@@ -1032,6 +1032,16 @@ const organizationEmployees = useMemo(() => {
 
   }
 
+  function addAllAvailableEmployees() {
+    if (filteredEmployees.length === 0) return;
+
+    const employeeIds = new Set(form.employeeIds);
+    filteredEmployees.forEach((employee) => employeeIds.add(employee.id));
+    updateForm('employeeIds', [...employeeIds]);
+    setEmployeeSearch('');
+    setEmployeeDropdownOpen(false);
+  }
+
 
 
   function removeEmployee(id: string) {
@@ -1515,6 +1525,268 @@ function handleBannerUpload(file?: File) {
 
         )}
 
+   {/* EMPLOYEE ASSIGNMENT */}
+
+        <SectionHeading
+
+          number="01"
+
+          title="Assign employees"
+
+          description="Choose which employees should receive this training."
+
+        />
+
+
+
+        <section className="training-builder__card">
+
+          <div className="training-builder__employee-top">
+
+            <div>
+
+              <h3>Select employees</h3>
+
+              <p>Search and select multiple employees.</p>
+
+            </div>
+
+
+          <div className="training-builder__employee-actions">
+            <button
+              type="button"
+              className="training-builder__select-all"
+              onClick={addAllAvailableEmployees}
+              disabled={
+                busy ||
+                employeeLoading ||
+                filteredEmployees.length === 0
+              }
+            >
+              <CheckCircle2 size={15} />
+              Select all matching ({filteredEmployees.length})
+            </button>
+            <span className="training-builder__selected-count">
+              {form.employeeIds.length} selected
+            </span>
+          </div>
+
+          </div>
+
+
+
+          <div className="training-builder__employee-picker">
+
+            <div className="training-builder__employee-search">
+
+              <Search size={18} />
+
+
+
+              <input
+
+                value={employeeSearch}
+
+                placeholder="Search by employee name, email or department..."
+
+                onFocus={() => setEmployeeDropdownOpen(true)}
+
+                onChange={(event) => {
+
+                  setEmployeeSearch(event.target.value);
+
+                  setEmployeeDropdownOpen(true);
+
+                }}
+
+              />
+
+
+
+              <button
+
+                type="button"
+
+                onClick={() =>
+
+                  setEmployeeDropdownOpen((current) => !current)
+
+                }
+
+              >
+
+                <ChevronDown size={17} />
+
+              </button>
+
+            </div>
+
+
+
+            {employeeDropdownOpen && (
+
+              <div className="training-builder__employee-dropdown">
+
+                {employeeLoading ? (
+
+                  <div className="training-builder__empty">
+
+                    <Loader2 className="training-builder__spin" size={20} />
+
+                    Loading employees...
+
+                  </div>
+
+                ) : employeeError ? (
+
+                  <div className="training-builder__empty training-builder__empty--error">
+
+                    {employeeError}
+
+                  </div>
+
+                ) : filteredEmployees.length === 0 ? (
+
+                  <div className="training-builder__empty">
+
+                    No matching employees found.
+
+                  </div>
+
+                ) : (
+
+                  filteredEmployees.map((employee) => (
+
+                    <button
+
+                      type="button"
+
+                      className="training-builder__employee-option"
+
+                      key={employee.id}
+
+                      onClick={() => addEmployee(employee)}
+
+                    >
+
+                      <Avatar employee={employee} />
+
+
+
+                      <span>
+
+                        <strong>{employee.name}</strong>
+
+                        <small>
+
+                          {employee.email}
+
+                          {employee.department
+
+                            ? ` · ${employee.department}`
+
+                            : ''}
+
+                        </small>
+
+                      </span>
+
+
+
+                      <Plus size={17} />
+
+                    </button>
+
+                  ))
+
+                )}
+
+              </div>
+
+            )}
+
+          </div>
+
+
+
+          <div className="training-builder__selected-employees">
+
+            <div className="training-builder__selected-heading">
+
+              <strong>Assigned employees</strong>
+
+              <span>{selectedEmployees.length}</span>
+
+            </div>
+
+
+
+            {selectedEmployees.length === 0 ? (
+
+              <div className="training-builder__employee-empty">
+
+                <Users size={23} />
+
+                <strong>No employees selected</strong>
+
+                <span>Selected employees will appear here.</span>
+
+              </div>
+
+            ) : (
+
+              <div className="training-builder__employee-list">
+
+                {selectedEmployees.map((employee) => (
+
+                  <div
+
+                    className="training-builder__employee-chip"
+
+                    key={employee.id}
+
+                  >
+
+                    <Avatar employee={employee} />
+
+
+
+                    <span>
+
+                      <strong>{employee.name}</strong>
+
+                      <small>{employee.email}</small>
+
+                    </span>
+
+
+
+                    <button
+
+                      type="button"
+
+                      aria-label={`Remove ${employee.name}`}
+
+                      onClick={() => removeEmployee(employee.id)}
+
+                    >
+
+                      <X size={16} />
+
+                    </button>
+
+                  </div>
+
+                ))}
+
+              </div>
+
+            )}
+
+          </div>
+
+        </section>
+
 
 
         {/* BASIC INFORMATION */}
@@ -1944,255 +2216,7 @@ function handleBannerUpload(file?: File) {
 
 
 
-        {/* EMPLOYEE ASSIGNMENT */}
-
-        <SectionHeading
-
-          number="03"
-
-          title="Assign employees"
-
-          description="Choose which employees should receive this training."
-
-        />
-
-
-
-        <section className="training-builder__card">
-
-          <div className="training-builder__employee-top">
-
-            <div>
-
-              <h3>Select employees</h3>
-
-              <p>Search and select multiple employees.</p>
-
-            </div>
-
-
-
-            <span className="training-builder__selected-count">
-
-              {form.employeeIds.length} selected
-
-            </span>
-
-          </div>
-
-
-
-          <div className="training-builder__employee-picker">
-
-            <div className="training-builder__employee-search">
-
-              <Search size={18} />
-
-
-
-              <input
-
-                value={employeeSearch}
-
-                placeholder="Search by employee name, email or department..."
-
-                onFocus={() => setEmployeeDropdownOpen(true)}
-
-                onChange={(event) => {
-
-                  setEmployeeSearch(event.target.value);
-
-                  setEmployeeDropdownOpen(true);
-
-                }}
-
-              />
-
-
-
-              <button
-
-                type="button"
-
-                onClick={() =>
-
-                  setEmployeeDropdownOpen((current) => !current)
-
-                }
-
-              >
-
-                <ChevronDown size={17} />
-
-              </button>
-
-            </div>
-
-
-
-            {employeeDropdownOpen && (
-
-              <div className="training-builder__employee-dropdown">
-
-                {employeeLoading ? (
-
-                  <div className="training-builder__empty">
-
-                    <Loader2 className="training-builder__spin" size={20} />
-
-                    Loading employees...
-
-                  </div>
-
-                ) : employeeError ? (
-
-                  <div className="training-builder__empty training-builder__empty--error">
-
-                    {employeeError}
-
-                  </div>
-
-                ) : filteredEmployees.length === 0 ? (
-
-                  <div className="training-builder__empty">
-
-                    No matching employees found.
-
-                  </div>
-
-                ) : (
-
-                  filteredEmployees.map((employee) => (
-
-                    <button
-
-                      type="button"
-
-                      className="training-builder__employee-option"
-
-                      key={employee.id}
-
-                      onClick={() => addEmployee(employee)}
-
-                    >
-
-                      <Avatar employee={employee} />
-
-
-
-                      <span>
-
-                        <strong>{employee.name}</strong>
-
-                        <small>
-
-                          {employee.email}
-
-                          {employee.department
-
-                            ? ` · ${employee.department}`
-
-                            : ''}
-
-                        </small>
-
-                      </span>
-
-
-
-                      <Plus size={17} />
-
-                    </button>
-
-                  ))
-
-                )}
-
-              </div>
-
-            )}
-
-          </div>
-
-
-
-          <div className="training-builder__selected-employees">
-
-            <div className="training-builder__selected-heading">
-
-              <strong>Assigned employees</strong>
-
-              <span>{selectedEmployees.length}</span>
-
-            </div>
-
-
-
-            {selectedEmployees.length === 0 ? (
-
-              <div className="training-builder__employee-empty">
-
-                <Users size={23} />
-
-                <strong>No employees selected</strong>
-
-                <span>Selected employees will appear here.</span>
-
-              </div>
-
-            ) : (
-
-              <div className="training-builder__employee-list">
-
-                {selectedEmployees.map((employee) => (
-
-                  <div
-
-                    className="training-builder__employee-chip"
-
-                    key={employee.id}
-
-                  >
-
-                    <Avatar employee={employee} />
-
-
-
-                    <span>
-
-                      <strong>{employee.name}</strong>
-
-                      <small>{employee.email}</small>
-
-                    </span>
-
-
-
-                    <button
-
-                      type="button"
-
-                      aria-label={`Remove ${employee.name}`}
-
-                      onClick={() => removeEmployee(employee.id)}
-
-                    >
-
-                      <X size={16} />
-
-                    </button>
-
-                  </div>
-
-                ))}
-
-              </div>
-
-            )}
-
-          </div>
-
-        </section>
+      
 
 
 

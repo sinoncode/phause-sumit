@@ -758,6 +758,35 @@
   font-size: 11px;
 }
 
+.training-edit-select-all {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid color-mix(in srgb, var(--tem-primary) 30%, var(--tem-border));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--tem-primary) 8%, var(--tem-bg));
+  color: var(--tem-primary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: 160ms ease;
+}
+
+.training-edit-select-all:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--tem-primary) 15%, var(--tem-bg));
+  border-color: color-mix(in srgb, var(--tem-primary) 50%, var(--tem-border));
+}
+
+.training-edit-select-all:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .training-edit-employee-dropdown {
   position: relative;
   z-index: 5;

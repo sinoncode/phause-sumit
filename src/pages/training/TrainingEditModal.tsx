@@ -369,6 +369,16 @@ function addEmployee(employee: TrainingEmployee) {
   setEmployeeDropdownOpen(false);
 }
 
+function addAllAvailableEmployees() {
+  if (availableEmployees.length === 0) return;
+
+  const employeeIds = new Set(form.employeeIds);
+  availableEmployees.forEach((employee) => employeeIds.add(employee.id));
+  updateField('employeeIds', [...employeeIds]);
+  setEmployeeSearch('');
+  setEmployeeDropdownOpen(false);
+}
+
 function removeEmployee(employeeId: string) {
   updateField(
     'employeeIds',
@@ -1038,9 +1048,19 @@ async function uploadTrainingFile(
           <strong>Add Employees</strong>
         </div>
 
-        <span>
-          Search and select employees
-        </span>
+        <button
+          type="button"
+          className="training-edit-select-all"
+          onClick={addAllAvailableEmployees}
+          disabled={
+            saving ||
+            employeesLoading ||
+            availableEmployees.length === 0
+          }
+        >
+          <CheckCircle2 size={15} />
+          Select all matching ({availableEmployees.length})
+        </button>
       </div>
 
       <div className="training-edit-employee-dropdown">
