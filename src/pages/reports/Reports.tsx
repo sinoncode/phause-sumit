@@ -32,15 +32,16 @@ import {
 } from './reportsData';
 
 import {
-  downloadReport,
   generateReport,
   getRiskByDepartment,
+  getReport,
   getRiskTrend,
   getTemplateEffectiveness,
   getTrainingCorrelation,
   listReports,
   listRiskScores,
 } from '../../api/reports/reports.api';
+import { exportReportFile } from './reportExport';
 
 import { ApiError } from '../../api/client';
 import { useApiErrorHandler } from '../../hooks/useApiErrorHandler';
@@ -541,11 +542,18 @@ function ReportModal({
   onClose: () => void;
   onError: (error: unknown) => void;
 }) {
+  const [exporting, setExporting] = useState<'csv' | 'pdf' | null>(null);
+
   const handleExport = async (format: 'csv' | 'pdf') => {
+    if (exporting) return;
+    setExporting(format);
     try {
-      await downloadReport(report.id, format);
+      const fullReport = await getReport(report.id);
+      await exportReportFile(fullReport, format);
     } catch (error) {
       onError(error);
+    } finally {
+      setExporting(null);
     }
   };
 
@@ -640,9 +648,11 @@ function ReportModal({
             className="ax-btn ax-btn--secondary"
             onClick={() => void handleExport('csv')}
             aria-label={`Export ${report.id} as CSV`}
+            disabled={exporting !== null}
+            aria-busy={exporting === 'csv'}
           >
             {ICON_DOWNLOAD}
-            <span className="ax-btn__label">CSV</span>
+            <span className="ax-btn__label">{exporting === 'csv' ? 'Preparing…' : 'CSV'}</span>
           </button>
 
           <button
@@ -650,9 +660,11 @@ function ReportModal({
             className="ax-btn ax-btn--secondary"
             onClick={() => void handleExport('pdf')}
             aria-label={`Export ${report.id} as PDF`}
+            disabled={exporting !== null}
+            aria-busy={exporting === 'pdf'}
           >
             {ICON_DOWNLOAD}
-            <span className="ax-btn__label">PDF</span>
+            <span className="ax-btn__label">{exporting === 'pdf' ? 'Preparing…' : 'PDF'}</span>
           </button>
 
           <button

@@ -8,8 +8,8 @@
  *   10.1  POST   /api/reports/campaign/:campaignId/generate
  *   10.2  GET    /api/reports/:reportId
  *   10.3  GET    /api/reports
- *   10.4  GET    /api/reports/:reportId/export.csv
- *   10.5  GET    /api/reports/:reportId/export.pdf
+ *   10.4  GET    /api/reports/:reportId/export.csv (legacy server export)
+ *   10.5  GET    /api/reports/:reportId/export.pdf (legacy server export)
  *   10.6  GET    /api/risk-scores
  *   10.7  GET    /api/risk-scores/trend
  *   10.8  GET    /api/risk-scores/by-department
@@ -25,6 +25,7 @@ import { listAdminOrganizations } from '../organisations/orgUsers.api';
 import type {
   DepartmentRisk,
   EmployeeRiskScore,
+  ReportDetail,
   ReportSummary,
   RiskTrendPoint,
   TemplateEffectiveness,
@@ -182,10 +183,39 @@ function adaptReport(raw: Record<string, unknown>): ReportSummary {
     generatedAt:      String(raw.reportDate ?? raw.report_date ?? raw.createdAt ?? raw.created_at ?? ''),
     status:           'ready',
     totalTargeted:    readNumber([raw], ['totalParticipants', 'total_participants', 'totalTargeted', 'total_targeted']) ?? sent ?? 0,
+    totalSent:        sent,
+    totalOpened:      readNumber(sources, ['opened', 'opens', 'openCount', 'open_count', 'openedCount', 'opened_count', 'uniqueOpens', 'unique_opens', 'totalOpened', 'total_opened']),
+    totalClicked:     readNumber(sources, ['clicked', 'clicks', 'clickCount', 'click_count', 'clickedCount', 'clicked_count', 'totalClicked', 'total_clicked']),
+    totalSubmitted:   readNumber(sources, ['submitted', 'submissions', 'submitCount', 'submit_count', 'submittedCount', 'submitted_count', 'credentialSubmitted', 'credential_submitted', 'totalSubmitted', 'total_submitted']),
     openRate,
     clickRate,
     landingRate,
     aiInsightSnippet: String(raw.summaryText ?? raw.summary_text ?? raw.aiInsight ?? raw.ai_insight ?? raw.summary ?? ''),
+  };
+}
+
+function adaptReportDetail(raw: Record<string, unknown>): ReportDetail {
+  const summary = adaptReport(raw);
+  const rawRecommendations = raw.recommendations ?? raw.recommendation;
+  const recommendations = Array.isArray(rawRecommendations)
+    ? rawRecommendations
+        .map((item) => {
+          if (typeof item === 'string') return item;
+          if (!item || typeof item !== 'object') return '';
+          const value = item as Record<string, unknown>;
+          return String(value.text ?? value.description ?? value.recommendation ?? value.title ?? '');
+        })
+        .filter(Boolean)
+    : typeof rawRecommendations === 'string' && rawRecommendations.trim()
+      ? [rawRecommendations.trim()]
+      : [];
+
+  return {
+    ...summary,
+    aiInsightFull: String(raw.aiInsightFull ?? raw.ai_insight_full ?? raw.summaryText ?? raw.summary_text ?? raw.aiInsight ?? raw.ai_insight ?? summary.aiInsightSnippet),
+    recommendations,
+    exportCsvUrl: String(raw.exportCsvUrl ?? raw.export_csv_url ?? ''),
+    exportPdfUrl: String(raw.exportPdfUrl ?? raw.export_pdf_url ?? ''),
   };
 }
 
@@ -224,14 +254,14 @@ export async function listReports(): Promise<ReportSummary[]> {
 }
 
 /** 10.2 — Get a single report by ID. */
-export async function getReport(reportId: string): Promise<ReportSummary | null> {
+export async function getReport(reportId: string): Promise<ReportDetail> {
   const raw = await apiClient.get<Record<string, unknown>>(
     `/api/reports/${encodeURIComponent(reportId)}`, getAppToken,
   );
-  return adaptReport(raw);
+  return adaptReportDetail(raw);
 }
 
-/** 10.4 and 10.5 — Download a report with its Bearer token. */
+/** 10.4 and 10.5 — Download the server-provided export for legacy consumers. */
 export async function downloadReport(reportId: string, format: 'csv' | 'pdf'): Promise<void> {
   const token = getAppToken();
   if (!token) throw new ApiError(401, null, 'Sign in is required to export reports.');

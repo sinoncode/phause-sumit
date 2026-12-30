@@ -47,6 +47,10 @@ export interface ReportSummary {
   generatedAt: string;   // ISO timestamp
   status: ReportStatus;
   totalTargeted: number;
+  totalSent?: number | null;
+  totalOpened?: number | null;
+  totalClicked?: number | null;
+  totalSubmitted?: number | null;
   openRate: number | null; // unavailable when the API has no open-rate metric
   clickRate: number;     // 0–100
   landingRate: number | null;
