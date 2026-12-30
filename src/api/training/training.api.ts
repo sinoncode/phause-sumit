@@ -142,6 +142,10 @@ isGlobal: raw.isGlobal === true || raw.is_global === true,
   };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
 export async function updateTrainingModule(
   moduleId: string,
   values: Record<string, unknown>,
@@ -248,6 +252,19 @@ export async function listTrainingModules(): Promise<TrainingModule[]> {
   const raw = await apiClient.get<unknown[]>('/api/training/modules', getTrainingToken);
   if (!Array.isArray(raw)) throw new Error('The training modules API returned an invalid response.');
   return raw.map((r) => adaptModule(r as Record<string, unknown>));
+}
+
+export async function getTrainingModulePreview(
+  moduleId: string,
+): Promise<TrainingModule> {
+  const raw = await apiClient.get<unknown>(
+    `/api/training/modules/${encodeURIComponent(moduleId)}/preview`,
+    getTrainingToken,
+  );
+  if (!isRecord(raw) || !isRecord(raw.module)) {
+    throw new Error('The training preview API returned an invalid response.');
+  }
+  return adaptModule(raw.module);
 }
 
 export async function listAllAdminTrainingModules(

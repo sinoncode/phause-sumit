@@ -62,7 +62,6 @@ import './TrainingCreate.css';
 
 
 import {
-  listAllAdminEmployees,
   listEmployeesForOrganization,
 } from '../../api/employees/employees.api';
 
@@ -616,7 +615,7 @@ function isValidMaterialUrl(value: string): boolean {
     return false;
   }
 }
-function validateForm(form: TrainingForm): string | null {
+function validateForm(form: TrainingForm, isGlobal = false): string | null {
   if (!form.title.trim()) return 'Training title is required.';
   if (!form.category.trim()) return 'Training category is required.';
   if (!form.slug.trim()) return 'Module slug is required.';
@@ -666,7 +665,7 @@ function validateForm(form: TrainingForm): string | null {
 
 
 
-  if (form.employeeIds.length === 0) {
+  if (!isGlobal && form.employeeIds.length === 0) {
 
     return 'Please assign this training to at least one employee.';
 
@@ -767,10 +766,10 @@ export function TrainingCreate() {
   const [organizations, setOrganizations] = useState<AdminOrganizationOption[]>([]);
 
   const [selectedOrganizationId, setSelectedOrganizationId] = useState(
-
     () => useAuthStore.getState().orgId ?? '',
-
   );
+  const isGlobalTraining =
+    isPlatformAdmin && selectedOrganizationId === 'all';
 
   const [organizationLoading, setOrganizationLoading] = useState(isPlatformAdmin);
 
@@ -892,7 +891,7 @@ useEffect(() => {
 
       if (isPlatformAdmin) {
         if (selectedOrganizationId === 'all') {
-          loadedEmployees = await listAllAdminEmployees();
+          loadedEmployees = [];
         } else if (selectedOrganizationId) {
           loadedEmployees = await listEmployeesForOrganization(
             selectedOrganizationId,
@@ -1291,7 +1290,9 @@ function handleBannerUpload(file?: File) {
     setSuccess('');
 
     const tenantId = isPlatformAdmin
-      ? selectedOrganizationId
+      ? isGlobalTraining
+        ? organizations[0]?.id ?? ''
+        : selectedOrganizationId
       : useAuthStore.getState().orgId;
 
     if (!tenantId) {
@@ -1299,7 +1300,7 @@ function handleBannerUpload(file?: File) {
       return;
     }
 
-    const validation = validateForm(form);
+    const validation = validateForm(form, isGlobalTraining);
     if (validation) {
       setError(validation);
       return;
@@ -1321,7 +1322,6 @@ function handleBannerUpload(file?: File) {
         let contentRef = material.url.trim();
 
         if (material.file) {
-          contentRef = await uploadMaterial(material.file, tenantId);
           setUploadStatus(
             'Uploading ' + material.title + ' (' + (index + 1) + '/' + form.materials.length + ')',
           );
@@ -1354,7 +1354,8 @@ function handleBannerUpload(file?: File) {
           maxAttempts: form.maxAttempts,
           passingMarks: form.passingMarks,
           attemptUntil: form.attemptUntil,
-          employeeIds: form.employeeIds,
+          employeeIds: isGlobalTraining ? [] : form.employeeIds,
+          isGlobal: isGlobalTraining,
           questions: form.questions.map(serializeQuestion),
           materials: materialPayload,
           videos: materialPayload.filter((item) => item.type === 'video'),
@@ -1365,7 +1366,14 @@ function handleBannerUpload(file?: File) {
       if (!moduleId) {
         throw new Error('Training was created, but no module ID was returned.');
       }
-      await assignTraining(moduleId, form.employeeIds);
+      if (!isGlobalTraining) {
+        await assignTraining(moduleId, form.employeeIds);
+      }
+
+      if (isPlatformAdmin) {
+        navigate(`/training/preview/${encodeURIComponent(moduleId)}`);
+        return;
+      }
 
       setSuccess('Training published successfully.');
       window.setTimeout(() => navigate('/training'), 900);
@@ -1385,7 +1393,7 @@ function handleBannerUpload(file?: File) {
 
       <PageHead
         title="Create Training"
-        subtitle="Build, assign and schedule an interactive employee training module."
+   subtitle="Build and publish training modules. Organizations assign global training to their own employees."
         actions={
           <button
             type="button"
@@ -1454,9 +1462,14 @@ function handleBannerUpload(file?: File) {
 
             <div>
 
-              <strong>{form.employeeIds.length}</strong>
-
-              <span>Assigned employees</span>
+              <strong>
+                {isGlobalTraining ? '—' : form.employeeIds.length}
+              </strong>
+              <span>
+                {isGlobalTraining
+                  ? 'Assigned by each organization'
+                  : 'Assigned employees'}
+              </span>
 
             </div>
 
@@ -1476,7 +1489,7 @@ function handleBannerUpload(file?: File) {
 
               title="Select organization"
 
-              description="Choose which organization's training library this module belongs to."
+ description="Choose an organization for organization-only training, or All Organizations to create a global module. Each organization can assign global training to its own employees."
 
             />
 
@@ -1489,6 +1502,8 @@ function handleBannerUpload(file?: File) {
   value={selectedOrganizationId}
   onChange={(event) => {
     setSelectedOrganizationId(event.target.value);
+    setEmployees([]);
+    updateForm('employeeIds', []);
   }}
   disabled={organizationLoading}
 >
@@ -1515,6 +1530,8 @@ function handleBannerUpload(file?: File) {
 
         )}
 
+      {!isGlobalTraining && (
+        <>
    {/* EMPLOYEE ASSIGNMENT */}
 
         <SectionHeading
@@ -1776,7 +1793,8 @@ function handleBannerUpload(file?: File) {
           </div>
 
         </section>
-
+         </>
+      )}
 
 
         {/* BASIC INFORMATION */}

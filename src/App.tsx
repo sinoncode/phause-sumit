@@ -122,6 +122,9 @@ const Training = lazy(() => import('./pages/training/Training'));
 const TrainingCreate = lazy(
   () => import('./pages/training/TrainingCreate')
 );
+const TrainingPreview = lazy(
+  () => import('./pages/training/TrainingPreview')
+);
 const TrainingAccess = lazy(
   () => import('./pages/training/TrainingAccess')
 );
@@ -637,6 +640,10 @@ export function App() {
             <Route path="tracking-events" element={guardedWrap(TrackingEventsIndex, MENU_PERMISSIONS.campaigns)} />
             <Route path="reports" element={guardedWrap(Reports, MENU_PERMISSIONS.reports)} />
             <Route path="training" element={guardedWrap(Training, MENU_PERMISSIONS.training)} />
+            <Route
+              path="training/preview/:moduleId"
+              element={guardedWrap(TrainingPreview, MENU_PERMISSIONS.training)}
+            />
             <Route
   path="training/new"
   element={guardedWrap(TrainingCreate, MENU_PERMISSIONS.training)}
