@@ -107,6 +107,7 @@ const DashboardsSchool = lazy(() => import('./pages/dashboards/School'));
 const DashboardsSocial = lazy(() => import('./pages/dashboards/Social'));
 const DashboardsStocks = lazy(() => import('./pages/dashboards/Stocks'));
 const PhauseDashboard = lazy(() => import('./pages/dashboards/PhauseDashboard'));
+const SuperAdminDashboard = lazy(() => import('./pages/dashboards/SuperAdminDashboard'));
 const OrganisationsOrg = lazy(() => import('./pages/organisations/Org'));
 const OrganisationsOrgUser = lazy(() => import('./pages/organisations/OrgUser'));
 const OrganisationsOrgDetail = lazy(() => import('./pages/organisations/OrgDetail'));
@@ -473,6 +474,23 @@ function ProtectedRoute({ children }: { children: ReactElement }): ReactElement 
   return children;
 }
 
+function DashboardEntry(): ReactElement {
+  const userRole = useAuthStore((state) => state.userRole);
+  const adminToken = useAuthStore((state) => state.adminToken);
+  return userRole === 'admin' && adminToken
+    ? wrap(SuperAdminDashboard)
+    : wrap(PhauseDashboard);
+}
+
+function SuperAdminGuard({ children }: { children: ReactElement }): ReactElement {
+  const adminToken = useAuthStore((state) => state.adminToken);
+  const userRole = useAuthStore((state) => state.userRole);
+  if (userRole !== 'admin' || !adminToken) {
+    return <Navigate to="/" replace />;
+  }
+  return children;
+}
+
 /**
  * PermGuard — wraps a route element.
  * - Admin (or unauthenticated): renders the page as-is.
@@ -626,8 +644,9 @@ export function App() {
           <Route element={<ProtectedRoute><Layout /></ProtectedRoute>}>
             {/* <Route index element={wrap(Sales)} />
             <Route path="dashboards/sales" element={<Navigate to="/" replace />} /> */}
-            <Route index element={wrap(PhauseDashboard)} />
-            <Route path="dashboard" element={wrap(PhauseDashboard)} />
+            <Route index element={<DashboardEntry />} />
+            <Route path="dashboard" element={<DashboardEntry />} />
+            <Route path="super-admin/dashboard" element={<SuperAdminGuard>{wrap(SuperAdminDashboard)}</SuperAdminGuard>} />
             <Route path="organisations/org" element={guardedWrap(OrganisationsOrg, MENU_PERMISSIONS.organizations)} />
             <Route path="organisations/org/:organisationId" element={guardedWrap(OrganisationsOrgDetail, MENU_PERMISSIONS.organizations)} />
             <Route path="organisations/org-user" element={guardedWrap(OrganisationsOrgUser, MENU_PERMISSIONS.orgUsers)} />
