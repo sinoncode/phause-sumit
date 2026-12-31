@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { PageHead } from '../../components/shell/PageHead';
 import { API_BASE_URL } from '../../api/client';
+import { useAuthStore } from '../../stores/auth.store';
 
 type Filter = 'all' | 'unread' | 'mentions' | 'system';
 
@@ -43,6 +44,11 @@ const FILTERS: { id: Filter; label: string }[] = [
 ------------------------------------------------------- */
 
 function getAccessToken(): string | null {
+  const { adminToken, appToken, userRole } = useAuthStore.getState();
+  const authStoreToken =
+    userRole === 'admin' ? adminToken : appToken ?? adminToken;
+  if (authStoreToken) return authStoreToken;
+
   return (
     localStorage.getItem('access_token') ||
     localStorage.getItem('accessToken') ||
@@ -112,6 +118,9 @@ function getRoleFromToken(): string | null {
 }
 
 function getCurrentUserRole(): string {
+  const roleFromStore = useAuthStore.getState().userRole;
+  if (roleFromStore) return roleFromStore;
+
   const storedRole =
     localStorage.getItem('user_role') ||
     localStorage.getItem('role');
@@ -395,7 +404,11 @@ export function Notifications() {
 
   const [search, setSearch] = useState('');
 
-  const userRole = useMemo(() => getCurrentUserRole(), []);
+  const storedRole = useAuthStore((state) => state.userRole);
+  const userRole = useMemo(
+    () => storedRole ?? getCurrentUserRole(),
+    [storedRole],
+  );
 
   const canManage = useMemo(
     () => canManageNotifications(userRole),
